@@ -9,7 +9,8 @@ from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import config_validation as cv, entity_registry as er
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
@@ -27,6 +28,8 @@ CARD_FILE = Path(__file__).parent / "frontend" / "weight-tracker-card.js"
 
 PLATFORMS = [Platform.SENSOR, Platform.SWITCH]
 # Form helper entities from version 1; the dashboard card replaces them.
+# The platform modules are gone, but existing installs still have the old
+# registry entries, so they are pruned on setup.
 OBSOLETE_DOMAINS = {"number", "date", "button"}
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
