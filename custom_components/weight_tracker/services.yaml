@@ -1,0 +1,48 @@
+add_entry:
+  target:
+    entity:
+      integration: weight_tracker
+      domain: sensor
+  fields:
+    date:
+      required: false
+      selector:
+        date:
+    weight_kg:
+      required: false
+      selector:
+        number:
+          min: 20
+          max: 400
+          step: 0.1
+          unit_of_measurement: kg
+          mode: box
+    stone:
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 60
+          step: 1
+          unit_of_measurement: st
+          mode: box
+    pounds:
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 13.9
+          step: 0.1
+          unit_of_measurement: lb
+          mode: box
+
+remove_entry:
+  target:
+    entity:
+      integration: weight_tracker
+      domain: sensor
+  fields:
+    date:
+      required: true
+      selector:
+        date:

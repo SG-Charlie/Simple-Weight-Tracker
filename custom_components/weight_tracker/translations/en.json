@@ -1,0 +1,83 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add a person",
+        "description": "Each person gets their own weight sensor, unit toggle and history. Add the integration again for each additional person.",
+        "data": {
+          "name": "Name",
+          "person": "Home Assistant person",
+          "scale_entity": "Smart scale entity"
+        },
+        "data_description": {
+          "name": "Leave blank to use the person's name.",
+          "person": "Optional. Used to show their picture on the card.",
+          "scale_entity": "Optional. A sensor reporting weight; new readings are logged automatically."
+        }
+      }
+    },
+    "error": {
+      "name_required": "Enter a name, or choose a person."
+    },
+    "abort": {
+      "already_configured": "Someone with that name is already set up."
+    }
+  },
+  "services": {
+    "add_entry": {
+      "name": "Add entry",
+      "description": "Adds a weigh-in for the selected person on a date (today if left blank). An existing entry for that date is replaced.",
+      "fields": {
+        "date": {
+          "name": "Date",
+          "description": "Date of the weigh-in. Defaults to today."
+        },
+        "weight_kg": {
+          "name": "Weight (kg)",
+          "description": "Weight in kilograms."
+        },
+        "stone": {
+          "name": "Stone",
+          "description": "Whole stone, used together with pounds instead of kg."
+        },
+        "pounds": {
+          "name": "Pounds",
+          "description": "Pounds, used together with stone instead of kg."
+        }
+      }
+    },
+    "remove_entry": {
+      "name": "Remove entry",
+      "description": "Deletes the selected person's weigh-in for a date.",
+      "fields": {
+        "date": {
+          "name": "Date",
+          "description": "Date of the entry to delete."
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Weight Tracker settings",
+        "description": "A smart scale logs today's weight about 30 seconds after the reading settles. Readings on the same day replace each other. If two people share one scale, set a weight range for each so readings go to the right person.",
+        "data": {
+          "person": "Home Assistant person",
+          "scale_entity": "Smart scale entity",
+          "scale_min_kg": "Lowest accepted reading (kg)",
+          "scale_max_kg": "Highest accepted reading (kg)"
+        },
+        "data_description": {
+          "person": "Used to show their picture on the card.",
+          "scale_entity": "Any sensor reporting weight in kg, g, lb, oz or st.",
+          "scale_min_kg": "Readings below this are ignored. Optional.",
+          "scale_max_kg": "Readings above this are ignored. Optional."
+        }
+      }
+    },
+    "error": {
+      "bounds_order": "The lowest reading must be below the highest."
+    }
+  }
+}
