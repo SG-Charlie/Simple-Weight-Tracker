@@ -77,7 +77,11 @@ def async_clear_statistics(hass: HomeAssistant, statistic_id: str) -> None:
 
 
 def entries_from_statistics(rows: list[dict]) -> dict[str, float]:
-    """Turn daily statistics rows into dated weigh-ins."""
+    """Turn daily statistics rows into dated weigh-ins.
+
+    ``statistics_during_period`` reports ``start`` as a Unix timestamp in
+    seconds; older/other APIs sometimes use milliseconds, so accept both.
+    """
     entries: dict[str, float] = {}
     for row in rows:
         mean = row.get("mean")
@@ -85,7 +89,13 @@ def entries_from_statistics(rows: list[dict]) -> dict[str, float]:
         if mean is None or start is None:
             continue
         try:
-            day = datetime.fromtimestamp(start / 1000, UTC).date()
+            if isinstance(start, datetime):
+                day = start.astimezone(UTC).date()
+            else:
+                stamp = float(start)
+                if stamp > 100_000_000_000:  # milliseconds
+                    stamp /= 1000
+                day = datetime.fromtimestamp(stamp, UTC).date()
             kg = round(float(mean), 2)
         except (TypeError, ValueError, OSError):
             continue
@@ -99,8 +109,9 @@ async def async_restore_from_statistics(
 ) -> dict[str, float]:
     """Read a person's weigh-ins back from long-term statistics.
 
-    Only used when the integration's own storage is empty: deleting a person
-    used to lose their entries while Home Assistant kept the statistics.
+    Used to fill in history the integration's own store is missing: deleting
+    a person used to lose their entries while Home Assistant kept the
+    statistics.
     """
     if "recorder" not in hass.config.components:
         return {}

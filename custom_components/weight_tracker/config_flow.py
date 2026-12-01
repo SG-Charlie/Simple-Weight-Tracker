@@ -45,7 +45,7 @@ KG_SELECTOR = NumberSelector(
 
 
 class WeightTrackerConfigFlow(ConfigFlow, domain=DOMAIN):
-    """Add a person; each person gets their own sensor, toggle and history."""
+    """Add a person; each person gets their own sensor and history."""
 
     VERSION = 2
 
@@ -83,8 +83,8 @@ class WeightTrackerConfigFlow(ConfigFlow, domain=DOMAIN):
             step_id="user",
             data_schema=vol.Schema(
                 {
-                    vol.Optional(CONF_NAME): str,
                     vol.Optional(CONF_PERSON): PERSON_SELECTOR,
+                    vol.Optional(CONF_NAME): str,
                     vol.Optional(CONF_SCALE): SCALE_SELECTOR,
                 }
             ),

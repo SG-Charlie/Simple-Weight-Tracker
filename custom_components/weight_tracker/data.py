@@ -197,10 +197,23 @@ class WeightData:
         self.async_notify()
 
     async def async_restore(self, entries: dict[str, float]) -> None:
-        """Adopt entries read back from statistics; never overwrite real data."""
-        if self.entries or not entries:
+        """Adopt entries read back from statistics without losing local data.
+
+        Existing local entries always win; statistics only fill in dates the
+        store is missing (the usual case after a person is deleted and added
+        again, and a new weigh-in has already been logged).
+        """
+        if not entries:
             return
-        self.entries = {day: round(float(kg), 2) for day, kg in entries.items()}
+        merged = {
+            day: round(float(kg), 2)
+            for day, kg in entries.items()
+            if MIN_KG <= float(kg) <= MAX_KG
+        }
+        merged.update(self.entries)
+        if merged == self.entries:
+            return
+        self.entries = merged
         await self._async_save()
         self.async_notify()
 

@@ -127,6 +127,7 @@
       background: transparent; color: var(--primary-text-color); border-radius: 999px; padding: 4px 14px 4px 4px; font-size: .9rem; }
     .chip.on { border-color: var(--primary-color); box-shadow: inset 0 0 0 1px var(--primary-color);
       background: var(--secondary-background-color); background: color-mix(in srgb, var(--primary-color) 16%, transparent); }
+    .chip.icon { padding-right: 4px; }
     .scale { font-size: .8rem; color: var(--secondary-text-color); margin-top: 6px; }
     .seg { display: inline-flex; border: 1px solid var(--divider-color); border-radius: 999px; overflow: hidden; flex: none; margin-left: auto; }
     .seg button { border: 0; background: transparent; color: var(--secondary-text-color); padding: 5px 11px; font-size: .85rem; }
@@ -152,6 +153,8 @@
     .pval .n { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--secondary-text-color); }
     .pval .v { font-weight: 500; color: var(--primary-text-color); white-space: nowrap; }
     .pval .d { font-size: .85rem; color: var(--secondary-text-color); white-space: nowrap; }
+    .pval.sel .n, .pval.sel .v { color: var(--primary-text-color); font-weight: 500; }
+    .pval.muted { opacity: .5; }
     .chart { touch-action: pan-y; margin: 6px 0 16px; min-height: 120px; }
     .chart svg { display: block; width: 100%; height: auto; }
     .chart .msg { padding: 40px 8px; }
@@ -190,7 +193,6 @@
       this._entries = [];
       this._unit = undefined;
       this._overlay = false;
-      this._hidden = new Set();
       this._prefilled = false;
       this._dateTouched = false;
       this._geom = null;
@@ -213,7 +215,7 @@
       return `${STORAGE_PERSON}:${this._cardId()}`;
     }
 
-    // Who this card can show: one person, or several (joint card with a selector).
+    // Who this card can show: one person, or several on a joint card.
     _people(h) {
       const c = this._config;
       let list = null;
@@ -237,8 +239,15 @@
     }
 
     _renderPeople(people, h, overlay) {
+      const showName = this._config.show_name !== false;
+      const showAvatar = this._config.show_avatar !== false;
+      // Keep the chip usable even when names and pictures are both off.
+      const showText = showName || !showAvatar;
       const sig = people
-        .map((p, i) => { const inf = this._personInfo(p, h); return `${p.entity}|${inf.name}|${inf.pic}|${overlay ? this._colorFor(p, i) : ""}`; })
+        .map((p, i) => {
+          const inf = this._personInfo(p, h);
+          return `${p.entity}|${inf.name}|${inf.pic}|${overlay ? this._colorFor(p, i) : ""}|${showName}|${showAvatar}`;
+        })
         .join(";");
       if (sig !== this._peopleSig) {
         this._peopleSig = sig;
@@ -248,27 +257,34 @@
           const b = document.createElement("button");
           b.className = "chip";
           b.dataset.entity = p.entity;
+          b.classList.toggle("icon", !showText);
+          b.setAttribute("aria-label", inf.name);
           if (overlay) {
             const dot = document.createElement("span");
             dot.className = "dot";
             dot.style.background = this._colorFor(p, i);
             b.appendChild(dot);
           }
-          b.appendChild(makeAvatar(28, inf.name, inf.pic));
-          const nm = document.createElement("span");
-          nm.textContent = inf.name;
-          b.appendChild(nm);
+          if (showAvatar) b.appendChild(makeAvatar(28, inf.name, inf.pic));
+          // Keep the chip usable even when names and pictures are both off.
+          if (showText) {
+            const nm = document.createElement("span");
+            nm.textContent = inf.name;
+            b.appendChild(nm);
+          }
           this._el.people.appendChild(b);
         });
       }
+      const selected = this._selected;
       this._el.people.querySelectorAll("button").forEach((b) => {
-        if (overlay) {
-          b.classList.toggle("on", !this._hidden.has(b.dataset.entity));
-          b.classList.toggle("off", this._hidden.has(b.dataset.entity));
-          b.title = this._hidden.has(b.dataset.entity) ? "Show this line" : "Hide this line";
-        } else {
-          b.classList.toggle("on", b.dataset.entity === this._selected);
-        }
+        const isSelected = b.dataset.entity === selected;
+        b.classList.toggle("on", isSelected);
+        // Only a shared chart has a "nobody selected" state; elsewhere the
+        // chips are plain navigation, so unselected chips stay full strength.
+        b.classList.toggle("off", overlay && !!selected && !isSelected);
+        b.title = overlay
+          ? isSelected ? "Tap again to stop adding a weigh-in" : "Tap to highlight and log for this person"
+          : isSelected ? "" : "Show this person";
       });
     }
 
@@ -290,14 +306,22 @@
     }
 
     _selectPerson(entity) {
-      if (entity === this._selected) return;
-      this._selected = entity;
-      try { window.localStorage.setItem(this._personKey(), entity); } catch (e) { /* ignore */ }
+      if (this._overlay) {
+        // Tap the selected person again to clear it and hide the entry form.
+        this._selected = this._selected === entity ? undefined : entity;
+      } else {
+        if (entity === this._selected) return;
+        this._selected = entity;
+      }
+      try {
+        if (this._selected) window.localStorage.setItem(this._personKey(), this._selected);
+        else window.localStorage.removeItem(this._personKey());
+      } catch (e) { /* ignore */ }
       // Start the form afresh for the newly selected person.
       this._prefilled = false;
       this._dateTouched = false;
       this._unit = undefined;
-      this._el.kg.value = this._el.st.value = this._el.lb.value = this._el.lbOnly.value = "";
+      [this._el.kg, this._el.st, this._el.lb, this._el.lbonly].forEach((inp) => { inp.value = ""; });
       this._status("");
       this._key = "";
       this._update();
@@ -373,8 +397,7 @@
               <div class="chips" id="chips"></div>
             </div>
             <div class="chart" id="chart"></div>
-            <div class="form">
-              <label class="f" id="fwho" hidden><span>Person</span><select id="whosel"></select></label>
+            <div class="form" id="form">
               <label class="f"><span>Date</span><input type="date" id="date"></label>
               <label class="f" id="fkg"><span>Weight</span>
                 <span class="in"><input type="number" id="kg" step="0.1" min="20" max="400" inputmode="decimal"> kg</span>
@@ -401,9 +424,8 @@
         title: $("title"), who: $("who"), whoav: $("whoav"), people: $("people"), scale: $("scale"), seg: $("seg"), msg: $("msg"), main: $("main"),
         headline: $("headline"), stats: $("stats"), pvals: $("pvals"),
         cur: $("cur"), asof: $("asof"), s7: $("s7"), s30: $("s30"), sall: $("sall"),
-        readout: $("readout"), chips: $("chips"), chart: $("chart"),
+        readout: $("readout"), chips: $("chips"), chart: $("chart"), form: $("form"),
         date: $("date"), kg: $("kg"), st: $("st"), lb: $("lb"), lbonly: $("lbonly"),
-        fwho: $("fwho"), whoSel: $("whosel"),
         fkg: $("fkg"), flb: $("flb"), fimp: $("fimp"), save: $("save"), hint: $("hint"),
         status: $("status"), hist: $("hist"), list: $("list"),
       };
@@ -416,18 +438,8 @@
 
       this._el.people.addEventListener("click", (ev) => {
         const b = ev.target.closest("button[data-entity]");
-        if (!b) return;
-        if (this._overlay) {
-          const id = b.dataset.entity;
-          if (this._hidden.has(id)) this._hidden.delete(id);
-          else this._hidden.add(id);
-          this._key = "";
-          this._update();
-        } else {
-          this._selectPerson(b.dataset.entity);
-        }
+        if (b) this._selectPerson(b.dataset.entity);
       });
-      this._el.whoSel.addEventListener("change", () => this._selectPerson(this._el.whoSel.value));
       this._el.seg.addEventListener("click", (ev) => {
         const b = ev.target.closest("button[data-u]");
         if (!b || !this._hass) return;
@@ -552,7 +564,7 @@
       // The stored preference lives in the integration, not the switch, so lb
       // works too. Older backends fall back to the imperial switch.
       this._hass
-        .callService(DOMAIN, "set_unit", { unit }, { entity_id: this._entityId })
+        .callService(DOMAIN, "set_unit", { unit }, { entity_id: this._entityId || this._unitEntity })
         .catch(() =>
           this._hass.callService("switch", unit === UNIT_KG ? "turn_off" : "turn_on", {
             entity_id: this._switchId,
@@ -569,6 +581,10 @@
     }
 
     _updateHint() {
+      if (!this._el.form || this._el.form.hidden) {
+        this._el.hint.textContent = "Tap a person above to add a weigh-in.";
+        return;
+      }
       const d = this._el.date.value;
       const e = this._entries.find((x) => x[0] === d);
       this._el.hint.textContent = e
@@ -590,47 +606,63 @@
       const people = this._people(h);
       const joint = people.length > 1;
       const overlay = !!c.overlay && joint;
-      if (!people.some((p) => p.entity === this._selected)) this._selected = people[0].entity;
-      const entityId = joint ? this._selected : people[0].entity;
+      // A shared chart can have nobody selected: all lines stay visible, but
+      // the entry form is hidden so a weigh-in cannot go to the wrong person.
+      if (!joint) {
+        this._selected = people[0].entity;
+      } else if (overlay) {
+        if (this._selected && !people.some((p) => p.entity === this._selected)) {
+          this._selected = undefined;
+        }
+      } else if (!people.some((p) => p.entity === this._selected)) {
+        this._selected = people[0].entity;
+      }
+      const formEntity = joint ? this._selected : people[0].entity;
+      // Without a selection the first person still supplies the unit/scale.
+      const entityId = formEntity || people[0].entity;
       const st = h.states[entityId];
       const switchId = (!joint && c.imperial_switch) || (st && st.attributes.imperial_switch) || LEGACY_SWITCH;
       const sw = h.states[switchId];
       const unit = this._unitOf(st, sw);
+      const showName = c.show_name !== false;
+      const showAvatar = c.show_avatar !== false;
       const width = this._el.chart.clientWidth;
       const peopleSig = people
         .map((p, i) => { const inf = this._personInfo(p, h); return `${p.entity}|${inf.name}|${inf.pic}|${overlay ? this._colorFor(p, i) : ""}`; })
         .join(",");
       const key = [
         entityId, switchId, st ? st.last_updated : "none", unit, this._rangeIdx, width,
-        c.title || "", peopleSig, overlay, [...this._hidden].sort().join(","),
-        c.show_name, c.show_avatar, c.show_stats, c.show_unit_toggle, c.show_entries,
+        c.title || "", peopleSig, overlay,
+        showName, showAvatar, c.show_stats, c.show_unit_toggle, c.show_entries,
       ].join("|");
       if (key === this._key) return;
       this._key = key;
-      this._entityId = entityId;
+      this._entityId = formEntity;
+      this._unitEntity = entityId;
       this._switchId = switchId;
       this._overlay = overlay;
 
-      // A shared card always names the person being logged, so the header is
-      // never blank. The picture stays optional.
-      const showName = joint || c.show_name !== false;
-      const showAvatar = c.show_avatar !== false;
+      // A title is only shown when it is entered by hand; for a multi-person
+      // card the person chips are the header. On a single-person card the
+      // name is the title unless the name display is switched off.
       const info = this._personInfo(people.find((x) => x.entity === entityId) || people[0], h);
-      const title = c.title || (joint ? info.name : (st && st.attributes.person) || "Weight");
+      const title = c.title || (joint ? "" : (st && st.attributes.person) || "Weight");
+      const titleVisible = !!title && (joint || showName);
       this._el.title.textContent = title;
-      this._el.title.hidden = !title || !showName;
+      this._el.title.hidden = !titleVisible;
       this._el.whoav.textContent = "";
-      const avatar = showAvatar && info.linked;
-      if (avatar) this._el.whoav.appendChild(makeAvatar(32, info.name, info.pic));
-      this._el.who.hidden = this._el.title.hidden && !avatar;
-      this._el.who.classList.toggle("full", joint && !this._el.title.hidden);
+      const headerAvatar = !joint && showAvatar && info.linked;
+      if (headerAvatar) this._el.whoav.appendChild(makeAvatar(32, info.name, info.pic));
+      this._el.who.hidden = !titleVisible && !headerAvatar;
+      this._el.who.classList.toggle("full", joint && titleVisible);
       this._el.people.hidden = !joint;
       if (joint) this._renderPeople(people, h, overlay);
       this._el.seg.hidden = c.show_unit_toggle === false;
-      this._el.hist.hidden = c.show_entries === false;
+      this._el.hist.hidden = c.show_entries === false || (overlay && !formEntity);
       this._el.headline.hidden = overlay;
       this._el.stats.hidden = overlay || c.show_stats === false;
       this._el.pvals.hidden = !overlay;
+      this._el.form.hidden = joint && !formEntity;
 
       if (!st || st.state === "unavailable") {
         this._el.main.hidden = true;
@@ -678,18 +710,18 @@
       }
 
       const series = this._seriesFor(people, h, entries, entityId);
-      this._renderWhoSelect(people, overlay);
       if (overlay) this._renderPvals(series, unit);
       else this._renderStats(entries, unit, today);
       this._renderChart(series, unit, today);
-      this._renderList(entries, unit);
+      if (!overlay || formEntity) this._renderList(entries, unit);
       this._updateHint();
     }
 
     _seriesFor(people, h, selectedEntries, entityId) {
       if (!this._overlay) {
-        return [{ entity: entityId, name: "", color: "var(--primary-color)", entries: selectedEntries }];
+        return [{ entity: entityId, name: "", color: "var(--primary-color)", entries: selectedEntries, active: true }];
       }
+      const anySelected = !!this._selected;
       return people.map((p, i) => {
         const s = h.states[p.entity];
         const raw = s && Array.isArray(s.attributes.entries) ? s.attributes.entries : [];
@@ -702,26 +734,9 @@
           name: this._personName(p, h),
           color: this._colorFor(p, i),
           entries,
-          hidden: this._hidden.has(p.entity),
+          active: !anySelected || p.entity === this._selected,
         };
       });
-    }
-
-    _renderWhoSelect(people, overlay) {
-      this._el.fwho.hidden = !overlay;
-      if (!overlay) return;
-      const sig = people.map((p) => `${p.entity}|${this._personName(p, this._hass)}`).join(";");
-      if (sig !== this._whoSig) {
-        this._whoSig = sig;
-        this._el.whoSel.textContent = "";
-        people.forEach((p) => {
-          const o = document.createElement("option");
-          o.value = p.entity;
-          o.textContent = this._personName(p, this._hass);
-          this._el.whoSel.appendChild(o);
-        });
-      }
-      this._el.whoSel.value = this._selected;
     }
 
     // Overlay mode replaces the headline with one row per person.
@@ -731,6 +746,8 @@
       series.forEach((s) => {
         const row = document.createElement("div");
         row.className = "pval";
+        row.classList.toggle("sel", !!s.active);
+        row.classList.toggle("muted", s.active === false);
         const dot = document.createElement("span");
         dot.className = "dot";
         dot.style.background = s.color;
@@ -748,7 +765,6 @@
           v.textContent = fmtWeight(latest, unit);
           d.textContent = s.entries.length > 1 ? fmtDelta(latest - s.entries[0][1], unit) : "";
         }
-        if (s.hidden) row.style.opacity = ".45";
         row.append(dot, n, v, d);
         el.appendChild(row);
       });
@@ -778,13 +794,14 @@
       const el = this._el.chart;
       const range = RANGES[this._rangeIdx];
       const end0 = dayMs(today);
-      const drawn = series.filter((s) => !s.hidden);
+      // Every line is always drawn; selecting a person only highlights theirs.
+      const drawn = series.filter((s) => s.entries.length);
       const anyEntries = series.some((s) => s.entries.length);
       const all = drawn.flatMap((s) => s.entries);
       let start, end = end0;
       if (range.days) start = end0 - range.days * DAY;
       else {
-        // "All" spans every visible line, not just the first and last person.
+        // "All" spans every person's history, not just the first and last line.
         const times = all.map((e) => dayMs(e[0]));
         start = times.length ? Math.min(...times) : end0 - 30 * DAY;
         if (times.length) end = Math.max(end0, Math.max(...times));
@@ -803,8 +820,7 @@
 
       this._geom = null;
       if (!seriesPts.length) {
-        const msg = !drawn.length ? "Tap a person above to show their line"
-          : anyEntries ? "No entries in this range" : "Your graph will appear here";
+        const msg = anyEntries ? "No entries in this range" : "Your graph will appear here";
         el.innerHTML = `<div class="msg">${msg}</div>`;
         this._readoutDefault = "";
         this._el.readout.textContent = "";
@@ -862,20 +878,23 @@
       }
 
       const base = (top + ph).toFixed(1);
+      const focused = seriesPts.some((s) => s.active === false);
       const paths = seriesPts.map((s) => {
         const color = s.color || "var(--primary-color)";
+        const isActive = !focused || s.active;
+        const opacity = isActive ? 1 : 0.25;
         const line = s.pts.map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(" ");
         const area = multi
           ? ""
           : `<path d="${line} L${s.pts[s.pts.length - 1].x.toFixed(1)} ${base} L${s.pts[0].x.toFixed(1)} ${base} Z" fill="url(#wtg)" stroke="none"/>`;
         const dots = s.pts.length <= 35
-          ? s.pts.map((p) => `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3" fill="var(--card-background-color, #fff)" stroke="${color}" stroke-width="2"/>`).join("")
+          ? s.pts.map((p) => `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3" fill="var(--card-background-color, #fff)" stroke="${color}" stroke-width="2" opacity="${opacity}"/>`).join("")
           : "";
         const last = s.pts[s.pts.length - 1];
         return `${area}
-          <path d="${line}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+          <path d="${line}" fill="none" stroke="${color}" stroke-width="${isActive ? (focused ? 3 : 2.5) : 1.75}" opacity="${opacity}" stroke-linejoin="round" stroke-linecap="round"/>
           ${dots}
-          <circle cx="${last.x.toFixed(1)}" cy="${last.y.toFixed(1)}" r="4.5" fill="${color}"/>`;
+          <circle cx="${last.x.toFixed(1)}" cy="${last.y.toFixed(1)}" r="${isActive ? 4.5 : 3.5}" fill="${color}" opacity="${opacity}"/>`;
       }).join("");
 
       const hdots = seriesPts.map((s, i) =>
@@ -995,7 +1014,7 @@
     }
 
     async _save() {
-      if (!this._hass || this._el.save.disabled) return;
+      if (!this._hass || !this._entityId || this._el.form.hidden || this._el.save.disabled) return;
       const date = this._el.date.value;
       if (!date) return this._status("Pick a date first", true);
       const data = { date };
@@ -1110,7 +1129,7 @@
           </div>
           <div class="row">
             <label class="t">Show on the card</label>
-            <label class="opt" id="nameRow"><input type="checkbox" id="show_name"><span>Name and title</span></label>
+            <label class="opt" id="nameRow"><input type="checkbox" id="show_name"><span>Name</span></label>
             <label class="opt"><input type="checkbox" id="show_avatar"><span>Profile picture</span></label>
             <label class="opt"><input type="checkbox" id="show_stats"><span>7-day and 30-day changes</span></label>
             <label class="opt"><input type="checkbox" id="show_unit_toggle"><span>kg / lb / stone switch</span></label>
@@ -1181,21 +1200,18 @@
       E.note.textContent = all ? "" : picked.size === 0
         ? "Nothing selected: the card shows the first person it finds."
         : picked.size === 1 ? "One person: a plain card without a selector."
-        : c.overlay ? "One shared chart with a colour per person."
-        : "Several people: a selector appears at the top.";
+        : c.overlay ? "One shared chart with a colour per person; tap a chip to highlight a line and log for that person."
+        : "Several people: tap a person chip to switch whose chart and form are shown.";
       E.overlayRow.hidden = !all && picked.size < 2;
       E.overlay.checked = !!c.overlay;
-      // In a shared card the selected person's name is always shown, so only
-      // the profile picture remains optional.
+      // On a card with several people the title is only shown when typed in,
+      // so the name and picture toggles apply to the person chips instead.
       const joint = all || picked.size > 1;
-      E.nameRow.hidden = joint;
       E.displayNote.hidden = !joint;
       if (joint) {
-        E.displayNote.textContent = "A shared card always shows the selected person's name above the graph, so you can see who a weigh-in is for. Only the picture is optional.";
-        E.show_name.checked = true;
-      } else {
-        E.show_name.checked = c.show_name !== false;
+        E.displayNote.textContent = "On a card with several people, name and picture apply to the person chips. A title you type above is shown as the card header.";
       }
+      E.show_name.checked = c.show_name !== false;
       E.show_avatar.checked = c.show_avatar !== false;
       E.show_stats.checked = c.show_stats !== false;
       E.show_unit_toggle.checked = c.show_unit_toggle !== false;

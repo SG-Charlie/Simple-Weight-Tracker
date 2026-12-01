@@ -21,7 +21,6 @@ from .const import CONF_NAME, CONF_STATISTIC_ID, DOMAIN, STORAGE_VERSION
 from .data import WeightData, removed_storage_key, storage_key
 from .scale import ScaleListener
 from .statistics import (
-    async_clear_statistics,
     async_import_statistics,
     async_restore_from_statistics,
 )
@@ -114,11 +113,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: WeightConfigEntry) -> bo
     # long-term statistics match what is stored.
     async def async_started(_hass: HomeAssistant) -> None:
         # The statistics can outlive a deleted person's own storage, so use
-        # them to bring the history back when there are no entries yet.
-        if not data.entries:
-            await data.async_restore(
-                await async_restore_from_statistics(hass, data.statistic_id)
-            )
+        # them to fill in any history the store is missing (for example after
+        # the person was removed and added again). Local entries always win.
+        await data.async_restore(
+            await async_restore_from_statistics(hass, data.statistic_id)
+        )
         async_import_statistics(hass, data.statistic_id, data.name, data.entries)
 
     async_at_started(hass, async_started)
@@ -145,4 +144,5 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
             removed_storage_key(entry.data[CONF_STATISTIC_ID]),
         ).async_save(archived)
     await store.async_remove()
-    async_clear_statistics(hass, entry.data[CONF_STATISTIC_ID])
+    # The long-term statistics are deliberately kept: they are the second
+    # recovery source if there is no archived store (older versions deleted it).

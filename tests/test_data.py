@@ -198,13 +198,19 @@ async def test_restore_fills_empty_storage(hass, entry, data) -> None:
     assert reloaded.entries == {"2026-01-02": 81.24, "2026-01-03": 80.9}
 
 
-async def test_restore_never_overwrites_existing_entries(data) -> None:
+async def test_restore_keeps_local_entries_and_adds_history(data) -> None:
     today = dt_util.now().date()
     await data.async_add_entry(today, 80.0)
 
-    await data.async_restore({today.isoformat(): 99.0})
+    await data.async_restore({"2026-01-02": 81.24, today.isoformat(): 99.0})
 
-    assert data.entries == {today.isoformat(): 80.0}
+    assert data.entries == {"2026-01-02": 81.24, today.isoformat(): 80.0}
+
+
+async def test_restore_ignores_impossible_weights(data) -> None:
+    await data.async_restore({"2026-01-02": 81.24, "2026-01-03": 5000.0})
+
+    assert data.entries == {"2026-01-02": 81.24}
 
 
 async def test_weigh_ins_do_not_raise_without_a_logbook(data, hass) -> None:

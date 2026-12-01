@@ -13,8 +13,9 @@ from custom_components.weight_tracker.statistics import (
 STATISTIC_ID = "weight_tracker:alice_weight"
 
 
-def _start(day: date) -> int:
-    return int(datetime(day.year, day.month, day.day, 12, tzinfo=UTC).timestamp() * 1000)
+def _start(day: date) -> float:
+    """Home Assistant reports statistics starts as Unix seconds."""
+    return datetime(day.year, day.month, day.day, 12, tzinfo=UTC).timestamp()
 
 
 def test_entries_from_statistics_uses_daily_means() -> None:
@@ -24,6 +25,20 @@ def test_entries_from_statistics_uses_daily_means() -> None:
         {"start": _start(date(2026, 1, 4)), "mean": None},
         {"start": None, "mean": 80.0},
     ]
+
+    assert entries_from_statistics(rows) == {"2026-01-02": 81.24}
+
+
+def test_entries_from_statistics_accepts_milliseconds() -> None:
+    """Some statistics APIs report milliseconds instead of seconds."""
+    rows = [{"start": _start(date(2026, 1, 2)) * 1000, "mean": 81.24}]
+
+    assert entries_from_statistics(rows) == {"2026-01-02": 81.24}
+
+
+def test_entries_from_statistics_accepts_datetimes() -> None:
+    """Some callers pass datetimes directly instead of timestamps."""
+    rows = [{"start": datetime(2026, 1, 2, 12, tzinfo=UTC), "mean": 81.24}]
 
     assert entries_from_statistics(rows) == {"2026-01-02": 81.24}
 

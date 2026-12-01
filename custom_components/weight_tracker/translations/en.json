@@ -5,13 +5,13 @@
         "title": "Add a person",
         "description": "Each person gets their own weight sensor, units and history. Add the integration again for each additional person.",
         "data": {
-          "name": "Name",
           "person": "Home Assistant person",
+          "name": "Name",
           "scale_entity": "Smart scale entity"
         },
         "data_description": {
-          "name": "Leave blank to use the person's name.",
           "person": "Optional. Used to show their picture on the card.",
+          "name": "Leave blank to use the person's name.",
           "scale_entity": "Optional. A sensor reporting weight; new readings are logged automatically."
         }
       }

@@ -40,6 +40,14 @@ async def test_user_flow_creates_entry(hass) -> None:
     assert result["result"].unique_id == "alice"
 
 
+async def test_person_selector_comes_before_name(hass) -> None:
+    """The person picker is the main choice; the name is the optional extra."""
+    result = await _start_user_flow(hass)
+
+    keys = [key.schema for key in result["data_schema"].schema]
+    assert keys == [CONF_PERSON, CONF_NAME, "scale_entity"]
+
+
 async def test_name_falls_back_to_person(hass) -> None:
     hass.states.async_set(
         "person.bob", "home", {"friendly_name": "Bob De Vries"}
