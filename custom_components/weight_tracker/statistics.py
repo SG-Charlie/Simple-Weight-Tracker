@@ -6,12 +6,13 @@ dashboard card work from the integration's own storage regardless.
 
 from __future__ import annotations
 
+import inspect
 import logging
 from datetime import UTC, date, datetime
 
 from homeassistant.core import HomeAssistant, callback
 
-from .const import DOMAIN
+from .const import DOMAIN, MAX_KG, MIN_KG
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -73,3 +74,60 @@ def async_clear_statistics(hass: HomeAssistant, statistic_id: str) -> None:
         get_instance(hass).async_clear_statistics([statistic_id])
     except Exception:  # noqa: BLE001
         _LOGGER.warning("Could not clear weight statistics", exc_info=True)
+
+
+def entries_from_statistics(rows: list[dict]) -> dict[str, float]:
+    """Turn daily statistics rows into dated weigh-ins."""
+    entries: dict[str, float] = {}
+    for row in rows:
+        mean = row.get("mean")
+        start = row.get("start")
+        if mean is None or start is None:
+            continue
+        try:
+            day = datetime.fromtimestamp(start / 1000, UTC).date()
+            kg = round(float(mean), 2)
+        except (TypeError, ValueError, OSError):
+            continue
+        if MIN_KG <= kg <= MAX_KG:
+            entries[day.isoformat()] = kg
+    return entries
+
+
+async def async_restore_from_statistics(
+    hass: HomeAssistant, statistic_id: str
+) -> dict[str, float]:
+    """Read a person's weigh-ins back from long-term statistics.
+
+    Only used when the integration's own storage is empty: deleting a person
+    used to lose their entries while Home Assistant kept the statistics.
+    """
+    if "recorder" not in hass.config.components:
+        return {}
+    try:
+        from homeassistant.components.recorder import get_instance  # noqa: PLC0415
+        from homeassistant.components.recorder.statistics import (  # noqa: PLC0415
+            statistics_during_period,
+        )
+
+        kwargs: dict = {
+            "statistic_ids": {statistic_id},
+            "period": "day",
+            "types": {"mean"},
+        }
+        # "units" was added to the API after the other arguments.
+        if "units" in inspect.signature(statistics_during_period).parameters:
+            kwargs["units"] = None
+        recorder = get_instance(hass)
+        rows = await recorder.async_add_executor_job(
+            lambda: statistics_during_period(
+                hass, datetime(2000, 1, 1, tzinfo=UTC), None, **kwargs
+            )
+        )
+    except Exception:  # noqa: BLE001
+        _LOGGER.warning("Could not read weight statistics", exc_info=True)
+        return {}
+    entries = entries_from_statistics(rows.get(statistic_id, []))
+    if entries:
+        _LOGGER.info("Recovered %s weigh-ins from statistics", len(entries))
+    return entries

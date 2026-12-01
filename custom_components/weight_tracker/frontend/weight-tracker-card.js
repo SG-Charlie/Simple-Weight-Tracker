@@ -6,22 +6,38 @@
   const DOMAIN = "weight_tracker";
   const STORAGE_RANGE = "weight-tracker-card-range";
   const STORAGE_PERSON = "weight-tracker-card-person";
+  const UNIT_KG = "kg";
+  const UNIT_LB = "lb";
+  const UNIT_ST = "st_lb";
+  const SERIES_COLORS = {
+    teal: "#1a9e8f",
+    blue: "#2f74c9",
+    violet: "#7c5cd6",
+    amber: "#c58a10",
+    rose: "#cf4f6e",
+    green: "#3f8f43",
+    indigo: "#4a57b8",
+    slate: "#5b6b7c",
+  };
+  const SERIES_ORDER = ["teal", "blue", "violet", "amber", "rose", "green", "indigo", "slate"];
   const RANGES = [
-    { chip: "30d", days: 30, text: "last 30 days" },
-    { chip: "90d", days: 90, text: "last 90 days" },
+    { chip: "1m", days: 30, text: "last month" },
+    { chip: "3m", days: 91, text: "last 3 months" },
     { chip: "6m", days: 182, text: "last 6 months" },
     { chip: "1y", days: 365, text: "last year" },
     { chip: "All", days: 0, text: "all time" },
   ];
   const LEGACY_SENSOR = "sensor.weight_tracker_weight";
   const LEGACY_SWITCH = "switch.weight_tracker_imperial_units";
-  const DEFAULTS = { days: 90 };
+  const DEFAULTS = { days: 91 };
 
-  // A Weight Tracker sensor carries its history and unit switch as attributes.
+  // A Weight Tracker sensor carries its history and display unit as attributes.
+  // "imperial_switch" is only there on sensors from older versions of the card.
   const findSensors = (hass) =>
     Object.keys(hass.states).filter((id) => {
       const a = hass.states[id].attributes;
-      return id.startsWith("sensor.") && a && Array.isArray(a.entries) && "imperial_switch" in a;
+      return id.startsWith("sensor.") && a && Array.isArray(a.entries)
+        && ("unit" in a || "imperial_switch" in a);
     });
 
   const dayMs = (iso) => {
@@ -31,17 +47,21 @@
   const isoOf = (ms) => new Date(ms).toISOString().slice(0, 10);
   const toLb10 = (kg) => Math.round(kg * LB_PER_KG * 10);
 
-  function fmtWeight(kg, imp) {
-    if (!imp) return `${kg.toFixed(1)} kg`;
-    const t = toLb10(kg);
-    return `${Math.floor(t / 140)} st ${((t % 140) / 10).toFixed(1)} lb`;
+  function fmtWeight(kg, unit) {
+    if (unit === UNIT_LB) return `${(kg * LB_PER_KG).toFixed(1)} lb`;
+    if (unit === UNIT_ST) {
+      const t = toLb10(kg);
+      return `${Math.floor(t / 140)} st ${((t % 140) / 10).toFixed(1)} lb`;
+    }
+    return `${kg.toFixed(1)} kg`;
   }
-  function fmtDelta(dkg, imp) {
-    const v = imp ? dkg * LB_PER_KG : dkg;
+  function fmtDelta(dkg, unit) {
+    // Deltas always use the small unit: kg, or lb for both imperial modes.
+    const v = unit === UNIT_KG ? dkg : dkg * LB_PER_KG;
     const r = Math.round(Math.abs(v) * 10) / 10;
-    const unit = imp ? "lb" : "kg";
-    if (r === 0) return `0.0 ${unit}`;
-    return `${v < 0 ? "\u25BC" : "\u25B2"} ${r.toFixed(1)} ${unit}`;
+    const u = unit === UNIT_KG ? "kg" : "lb";
+    if (r === 0) return `0.0 ${u}`;
+    return `${v < 0 ? "\u25BC" : "\u25B2"} ${r.toFixed(1)} ${u}`;
   }
   function valueOnOrBefore(entries, ms) {
     let v = null;
@@ -109,7 +129,7 @@
       background: var(--secondary-background-color); background: color-mix(in srgb, var(--primary-color) 16%, transparent); }
     .scale { font-size: .8rem; color: var(--secondary-text-color); margin-top: 6px; }
     .seg { display: inline-flex; border: 1px solid var(--divider-color); border-radius: 999px; overflow: hidden; flex: none; margin-left: auto; }
-    .seg button { border: 0; background: transparent; color: var(--secondary-text-color); padding: 5px 14px; font-size: .85rem; }
+    .seg button { border: 0; background: transparent; color: var(--secondary-text-color); padding: 5px 11px; font-size: .85rem; }
     .seg button.on { background: var(--primary-color); color: var(--text-primary-color, #fff); }
     .msg { padding: 24px 8px; text-align: center; color: var(--secondary-text-color); }
     .headline { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 10px; margin: 14px 0 4px; }
@@ -120,18 +140,26 @@
     .lab { font-size: .75rem; color: var(--secondary-text-color); }
     .val { font-size: .95rem; font-weight: 500; margin-top: 2px; color: var(--primary-text-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .chart-hdr { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-    .chips { display: flex; gap: 4px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 4px; }
     .chips button { border: 1px solid var(--divider-color); background: transparent; color: var(--secondary-text-color); border-radius: 999px; padding: 3px 11px; font-size: .8rem; }
     .chips button.on { background: var(--primary-color); border-color: var(--primary-color); color: var(--text-primary-color, #fff); }
-    .readout { font-size: .85rem; color: var(--secondary-text-color); min-height: 1.3em; }
+    .chip .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+    .chip.off { opacity: .45; }
+    .readout { font-size: .85rem; color: var(--secondary-text-color); min-height: 1.3em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .pvals { display: grid; gap: 7px; margin: 14px 0 16px; }
+    .pval { display: flex; align-items: baseline; gap: 8px; font-size: .95rem; min-width: 0; }
+    .pval .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; align-self: center; }
+    .pval .n { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--secondary-text-color); }
+    .pval .v { font-weight: 500; color: var(--primary-text-color); white-space: nowrap; }
+    .pval .d { font-size: .85rem; color: var(--secondary-text-color); white-space: nowrap; }
     .chart { touch-action: pan-y; margin: 6px 0 16px; min-height: 120px; }
     .chart svg { display: block; width: 100%; height: auto; }
     .chart .msg { padding: 40px 8px; }
     .form { container-type: inline-size; display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; padding-top: 16px; border-top: 1px solid var(--divider-color); }
     .f { display: flex; flex-direction: column; gap: 4px; font-size: .75rem; color: var(--secondary-text-color); }
     .in { display: flex; align-items: center; gap: 6px; font-size: .9rem; }
-    input { font: inherit; font-size: 1rem; color: var(--primary-text-color); background: var(--secondary-background-color); border: 1px solid var(--divider-color); border-radius: 8px; padding: 8px 10px; min-width: 0; color-scheme: light dark; }
-    input:focus { outline: 2px solid var(--primary-color); outline-offset: -1px; }
+    input, select { font: inherit; font-size: 1rem; color: var(--primary-text-color); background: var(--secondary-background-color); border: 1px solid var(--divider-color); border-radius: 8px; padding: 8px 10px; min-width: 0; color-scheme: light dark; }
+    input:focus, select:focus { outline: 2px solid var(--primary-color); outline-offset: -1px; }
     input[type=number] { width: 5.5rem; }
     .save { flex: 1 1 120px; max-width: 200px; margin-left: auto; border: 0; border-radius: 8px; padding: 10px 22px; font-weight: 500; background: var(--primary-color); color: var(--text-primary-color, #fff); }
     @container (max-width: 480px) { .save { max-width: none; margin-left: 0; } }
@@ -160,7 +188,9 @@
       this._key = "";
       this._rangeIdx = 1;
       this._entries = [];
-      this._imp = undefined;
+      this._unit = undefined;
+      this._overlay = false;
+      this._hidden = new Set();
       this._prefilled = false;
       this._dateTouched = false;
       this._geom = null;
@@ -189,7 +219,7 @@
       let list = null;
       if (Array.isArray(c.entities)) {
         list = c.entities
-          .map((e) => (typeof e === "string" ? { entity: e } : { entity: e.entity, name: e.name }))
+          .map((e) => (typeof e === "string" ? { entity: e } : { entity: e.entity, name: e.name, color: e.color }))
           .filter((e) => e.entity);
       } else if (c.entities === "all") {
         list = findSensors(h).map((entity) => ({ entity }));
@@ -198,25 +228,48 @@
       return [{ entity: c.entity || (h.states[LEGACY_SENSOR] ? LEGACY_SENSOR : findSensors(h)[0]) || LEGACY_SENSOR }];
     }
 
-    _renderPeople(people, h) {
-      const sig = people.map((p) => { const i = this._personInfo(p, h); return `${p.entity}|${i.name}|${i.pic}`; }).join(";");
+    // Series colour: a palette name, a raw CSS colour, or the next free slot.
+    _colorFor(p, i) {
+      const c = p && p.color;
+      if (c && SERIES_COLORS[c]) return SERIES_COLORS[c];
+      if (c && /^(#|rgb|hsl|var\()/.test(String(c))) return c;
+      return SERIES_COLORS[SERIES_ORDER[i % SERIES_ORDER.length]];
+    }
+
+    _renderPeople(people, h, overlay) {
+      const sig = people
+        .map((p, i) => { const inf = this._personInfo(p, h); return `${p.entity}|${inf.name}|${inf.pic}|${overlay ? this._colorFor(p, i) : ""}`; })
+        .join(";");
       if (sig !== this._peopleSig) {
         this._peopleSig = sig;
         this._el.people.textContent = "";
-        people.forEach((p) => {
-          const i = this._personInfo(p, h);
+        people.forEach((p, i) => {
+          const inf = this._personInfo(p, h);
           const b = document.createElement("button");
           b.className = "chip";
           b.dataset.entity = p.entity;
-          b.appendChild(makeAvatar(28, i.name, i.pic));
+          if (overlay) {
+            const dot = document.createElement("span");
+            dot.className = "dot";
+            dot.style.background = this._colorFor(p, i);
+            b.appendChild(dot);
+          }
+          b.appendChild(makeAvatar(28, inf.name, inf.pic));
           const nm = document.createElement("span");
-          nm.textContent = i.name;
+          nm.textContent = inf.name;
           b.appendChild(nm);
           this._el.people.appendChild(b);
         });
       }
-      this._el.people.querySelectorAll("button").forEach((b) =>
-        b.classList.toggle("on", b.dataset.entity === this._selected));
+      this._el.people.querySelectorAll("button").forEach((b) => {
+        if (overlay) {
+          b.classList.toggle("on", !this._hidden.has(b.dataset.entity));
+          b.classList.toggle("off", this._hidden.has(b.dataset.entity));
+          b.title = this._hidden.has(b.dataset.entity) ? "Show this line" : "Hide this line";
+        } else {
+          b.classList.toggle("on", b.dataset.entity === this._selected);
+        }
+      });
     }
 
     // Name, linked Home Assistant person and their picture, for the selector/header.
@@ -243,8 +296,8 @@
       // Start the form afresh for the newly selected person.
       this._prefilled = false;
       this._dateTouched = false;
-      this._imp = undefined;
-      this._el.kg.value = this._el.st.value = this._el.lb.value = "";
+      this._unit = undefined;
+      this._el.kg.value = this._el.st.value = this._el.lb.value = this._el.lbOnly.value = "";
       this._status("");
       this._key = "";
       this._update();
@@ -253,6 +306,8 @@
     setConfig(config) {
       this._config = { ...DEFAULTS, ...(config || {}) };
       let idx = RANGES.findIndex((r) => r.days === Number(this._config.days));
+      // Old configs used a 90-day window; that is now the 3-month chip.
+      if (idx < 0 && Number(this._config.days) === 90) idx = 1;
       if (idx < 0) idx = 1;
       try {
         const saved = window.localStorage.getItem(this._rangeKey());
@@ -300,13 +355,15 @@
             <div class="people" id="people" hidden></div>
             <div class="seg" id="seg">
               <button data-u="kg">kg</button>
-              <button data-u="imp">st &middot; lb</button>
+              <button data-u="lb">lb</button>
+              <button data-u="st_lb">st &middot; lb</button>
             </div>
           </div>
           <div class="msg" id="msg" hidden></div>
           <div id="main">
-            <div class="headline"><span class="big" id="cur">&ndash;</span><span class="sub" id="asof"></span></div>
-            <div class="stats">
+            <div class="pvals" id="pvals" hidden></div>
+            <div class="headline" id="headline"><span class="big" id="cur">&ndash;</span><span class="sub" id="asof"></span></div>
+            <div class="stats" id="stats">
               <div class="stat"><div class="lab">7 days</div><div class="val" id="s7">&ndash;</div></div>
               <div class="stat"><div class="lab">30 days</div><div class="val" id="s30">&ndash;</div></div>
               <div class="stat"><div class="lab">Since start</div><div class="val" id="sall">&ndash;</div></div>
@@ -317,9 +374,13 @@
             </div>
             <div class="chart" id="chart"></div>
             <div class="form">
+              <label class="f" id="fwho" hidden><span>Person</span><select id="whosel"></select></label>
               <label class="f"><span>Date</span><input type="date" id="date"></label>
               <label class="f" id="fkg"><span>Weight</span>
                 <span class="in"><input type="number" id="kg" step="0.1" min="20" max="400" inputmode="decimal"> kg</span>
+              </label>
+              <label class="f" id="flb" hidden><span>Weight</span>
+                <span class="in"><input type="number" id="lbonly" step="0.1" min="44" max="880" inputmode="decimal"> lb</span>
               </label>
               <div class="f" id="fimp" hidden><span>Weight</span>
                 <span class="in">
@@ -338,11 +399,13 @@
       const $ = (id) => this.shadowRoot.getElementById(id);
       this._el = {
         title: $("title"), who: $("who"), whoav: $("whoav"), people: $("people"), scale: $("scale"), seg: $("seg"), msg: $("msg"), main: $("main"),
+        headline: $("headline"), stats: $("stats"), pvals: $("pvals"),
         cur: $("cur"), asof: $("asof"), s7: $("s7"), s30: $("s30"), sall: $("sall"),
         readout: $("readout"), chips: $("chips"), chart: $("chart"),
-        date: $("date"), kg: $("kg"), st: $("st"), lb: $("lb"),
-        fkg: $("fkg"), fimp: $("fimp"), save: $("save"), hint: $("hint"),
-        status: $("status"), list: $("list"),
+        date: $("date"), kg: $("kg"), st: $("st"), lb: $("lb"), lbonly: $("lbonly"),
+        fwho: $("fwho"), whoSel: $("whosel"),
+        fkg: $("fkg"), flb: $("flb"), fimp: $("fimp"), save: $("save"), hint: $("hint"),
+        status: $("status"), hist: $("hist"), list: $("list"),
       };
       RANGES.forEach((r, i) => {
         const b = document.createElement("button");
@@ -353,16 +416,24 @@
 
       this._el.people.addEventListener("click", (ev) => {
         const b = ev.target.closest("button[data-entity]");
-        if (b) this._selectPerson(b.dataset.entity);
+        if (!b) return;
+        if (this._overlay) {
+          const id = b.dataset.entity;
+          if (this._hidden.has(id)) this._hidden.delete(id);
+          else this._hidden.add(id);
+          this._key = "";
+          this._update();
+        } else {
+          this._selectPerson(b.dataset.entity);
+        }
       });
+      this._el.whoSel.addEventListener("change", () => this._selectPerson(this._el.whoSel.value));
       this._el.seg.addEventListener("click", (ev) => {
         const b = ev.target.closest("button[data-u]");
         if (!b || !this._hass) return;
-        const wantImp = b.dataset.u === "imp";
-        if (wantImp === this._imp) return;
-        this._hass.callService("switch", wantImp ? "turn_on" : "turn_off", {
-          entity_id: this._switchId,
-        });
+        const unit = b.dataset.u;
+        if (unit === this._unit) return;
+        this._setUnit(unit);
       });
       this._el.chips.addEventListener("click", (ev) => {
         const b = ev.target.closest("button[data-i]");
@@ -373,7 +444,7 @@
         this._update();
       });
       this._el.save.addEventListener("click", () => this._save());
-      [this._el.kg, this._el.st, this._el.lb, this._el.date].forEach((inp) =>
+      [this._el.kg, this._el.lbonly, this._el.st, this._el.lb, this._el.date].forEach((inp) =>
         inp.addEventListener("keydown", (ev) => { if (ev.key === "Enter") this._save(); })
       );
       this._el.date.addEventListener("change", () => {
@@ -421,14 +492,72 @@
       return new Intl.DateTimeFormat(this._locale(), { timeZone: "UTC", ...opts }).format(new Date(ms));
     }
 
-    _setWeightInputs(kg, imp) {
-      if (imp) {
+    // Compact numeric date for the chart readout: 29/11/26, following the
+    // Home Assistant date preference and the locale's order and separator.
+    _shortDate(ms) {
+      const opts = { timeZone: "UTC", day: "2-digit", month: "2-digit", year: "2-digit" };
+      try {
+        const fmt = new Intl.DateTimeFormat(this._locale(), opts);
+        const pref = String((this._hass && this._hass.locale && this._hass.locale.date_format) || "").toUpperCase();
+        if (pref !== "DMY" && pref !== "MDY" && pref !== "YMD") return fmt.format(new Date(ms));
+        const parts = fmt.formatToParts(new Date(ms));
+        const val = (t) => (parts.find((p) => p.type === t) || {}).value || "";
+        const sep = (parts.find((p) => p.type === "literal") || {}).value || "/";
+        const order = pref === "DMY"
+          ? ["day", "month", "year"]
+          : pref === "MDY" ? ["month", "day", "year"] : ["year", "month", "day"];
+        return order.map(val).join(sep);
+      } catch (e) {
+        return isoOf(ms);
+      }
+    }
+
+    _renderUnitInputs(unit) {
+      this._el.fkg.hidden = unit !== UNIT_KG;
+      this._el.flb.hidden = unit !== UNIT_LB;
+      this._el.fimp.hidden = unit !== UNIT_ST;
+      this._el.seg.querySelectorAll("button").forEach((b) =>
+        b.classList.toggle("on", b.dataset.u === unit));
+    }
+
+    _setWeightInputs(kg, unit) {
+      if (unit === UNIT_LB) {
+        this._el.lbonly.value = (kg * LB_PER_KG).toFixed(1);
+      } else if (unit === UNIT_ST) {
         const t = toLb10(kg);
         this._el.st.value = String(Math.floor(t / 140));
         this._el.lb.value = ((t % 140) / 10).toFixed(1);
       } else {
         this._el.kg.value = (Math.round(kg * 10) / 10).toFixed(1);
       }
+    }
+
+    // What the form currently says, in kg, for carrying values across a unit
+    // switch. NaN when the active unit's fields are empty.
+    _readInputKg(unit) {
+      if (unit === UNIT_LB) {
+        const lb = parseFloat(this._el.lbonly.value);
+        return Number.isFinite(lb) ? lb * KG_PER_LB : NaN;
+      }
+      if (unit === UNIT_ST) {
+        const s = parseFloat(this._el.st.value), l = parseFloat(this._el.lb.value || "0");
+        if (!Number.isFinite(s)) return NaN;
+        return (s * 14 + (Number.isFinite(l) ? l : 0)) * KG_PER_LB;
+      }
+      const kg = parseFloat(this._el.kg.value);
+      return Number.isFinite(kg) ? kg : NaN;
+    }
+
+    _setUnit(unit) {
+      // The stored preference lives in the integration, not the switch, so lb
+      // works too. Older backends fall back to the imperial switch.
+      this._hass
+        .callService(DOMAIN, "set_unit", { unit }, { entity_id: this._entityId })
+        .catch(() =>
+          this._hass.callService("switch", unit === UNIT_KG ? "turn_off" : "turn_on", {
+            entity_id: this._switchId,
+          })
+        );
     }
 
     _status(text, isErr) {
@@ -443,48 +572,72 @@
       const d = this._el.date.value;
       const e = this._entries.find((x) => x[0] === d);
       this._el.hint.textContent = e
-        ? `Saving will replace the entry for this date (${fmtWeight(e[1], this._imp)}).`
+        ? `Saving will replace the entry for this date (${fmtWeight(e[1], this._unit)}).`
         : "";
     }
 
     // ---------- update ----------
+
+    _unitOf(st, sw) {
+      const u = st && st.attributes && st.attributes.unit;
+      if (u === UNIT_KG || u === UNIT_LB || u === UNIT_ST) return u;
+      return sw && sw.state === "on" ? UNIT_ST : UNIT_KG;
+    }
 
     _update() {
       const h = this._hass, c = this._config;
       if (!h || !c || !this._built) return;
       const people = this._people(h);
       const joint = people.length > 1;
+      const overlay = !!c.overlay && joint;
       if (!people.some((p) => p.entity === this._selected)) this._selected = people[0].entity;
       const entityId = joint ? this._selected : people[0].entity;
       const st = h.states[entityId];
       const switchId = (!joint && c.imperial_switch) || (st && st.attributes.imperial_switch) || LEGACY_SWITCH;
       const sw = h.states[switchId];
-      const imp = sw ? sw.state === "on" : false;
+      const unit = this._unitOf(st, sw);
       const width = this._el.chart.clientWidth;
-      const peopleSig = people.map((p) => { const i = this._personInfo(p, h); return `${p.entity}|${i.name}|${i.pic}`; }).join(",");
-      const key = [entityId, switchId, st ? st.last_updated : "none", imp, this._rangeIdx, width, c.title || "", peopleSig].join("|");
+      const peopleSig = people
+        .map((p, i) => { const inf = this._personInfo(p, h); return `${p.entity}|${inf.name}|${inf.pic}|${overlay ? this._colorFor(p, i) : ""}`; })
+        .join(",");
+      const key = [
+        entityId, switchId, st ? st.last_updated : "none", unit, this._rangeIdx, width,
+        c.title || "", peopleSig, overlay, [...this._hidden].sort().join(","),
+        c.show_name, c.show_avatar, c.show_stats, c.show_unit_toggle, c.show_entries,
+      ].join("|");
       if (key === this._key) return;
       this._key = key;
       this._entityId = entityId;
       this._switchId = switchId;
-      const title = c.title || (joint ? "" : (st && st.attributes.person) || "Weight");
-      this._el.title.textContent = title;
-      this._el.title.hidden = !title;
+      this._overlay = overlay;
+
+      // A shared card always names the person being logged, so the header is
+      // never blank. The picture stays optional.
+      const showName = joint || c.show_name !== false;
+      const showAvatar = c.show_avatar !== false;
       const info = this._personInfo(people.find((x) => x.entity === entityId) || people[0], h);
+      const title = c.title || (joint ? info.name : (st && st.attributes.person) || "Weight");
+      this._el.title.textContent = title;
+      this._el.title.hidden = !title || !showName;
       this._el.whoav.textContent = "";
-      const showAvatar = !joint && info.linked;
-      if (showAvatar) this._el.whoav.appendChild(makeAvatar(32, info.name, info.pic));
-      this._el.who.hidden = !title && !showAvatar;
-      this._el.who.classList.toggle("full", joint && !!title);
+      const avatar = showAvatar && info.linked;
+      if (avatar) this._el.whoav.appendChild(makeAvatar(32, info.name, info.pic));
+      this._el.who.hidden = this._el.title.hidden && !avatar;
+      this._el.who.classList.toggle("full", joint && !this._el.title.hidden);
       this._el.people.hidden = !joint;
-      if (joint) this._renderPeople(people, h);
+      if (joint) this._renderPeople(people, h, overlay);
+      this._el.seg.hidden = c.show_unit_toggle === false;
+      this._el.hist.hidden = c.show_entries === false;
+      this._el.headline.hidden = overlay;
+      this._el.stats.hidden = overlay || c.show_stats === false;
+      this._el.pvals.hidden = !overlay;
 
       if (!st || st.state === "unavailable") {
         this._el.main.hidden = true;
         this._el.msg.hidden = false;
         this._el.msg.textContent = st
-          ? "Weight Tracker is unavailable."
-          : `Entity ${entityId} not found. Is the Weight Tracker integration set up?`;
+          ? "Simple Weight Tracker is unavailable."
+          : `Entity ${entityId} not found. Is the Simple Weight Tracker integration set up?`;
         return;
       }
       this._el.main.hidden = false;
@@ -497,48 +650,111 @@
         .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
       this._entries = entries;
 
-      // Unit switched: carry the typed weight across.
-      if (this._imp !== undefined && this._imp !== imp) {
-        if (imp) {
-          const kg = parseFloat(this._el.kg.value);
-          if (Number.isFinite(kg)) this._setWeightInputs(kg, true);
-        } else {
-          const s = parseFloat(this._el.st.value), l = parseFloat(this._el.lb.value || "0");
-          if (Number.isFinite(s)) this._setWeightInputs((s * 14 + (Number.isFinite(l) ? l : 0)) * KG_PER_LB, false);
-        }
+      // Unit changed (locally or from another client): carry the typed weight.
+      if (this._unit !== undefined && this._unit !== unit) {
+        const kg = this._readInputKg(this._unit);
+        if (Number.isFinite(kg)) this._setWeightInputs(kg, unit);
       }
-      this._imp = imp;
+      this._unit = unit;
+      this._renderUnitInputs(unit);
 
       const today = this._today();
       this._el.date.max = today;
       if (!this._dateTouched) this._el.date.value = today;
       if (!this._prefilled && entries.length) {
-        this._setWeightInputs(entries[entries.length - 1][1], imp);
+        this._setWeightInputs(entries[entries.length - 1][1], unit);
         this._prefilled = true;
       }
 
-      this._el.seg.querySelectorAll("button").forEach((b) =>
-        b.classList.toggle("on", (b.dataset.u === "imp") === imp));
       this._el.chips.querySelectorAll("button").forEach((b) =>
         b.classList.toggle("on", Number(b.dataset.i) === this._rangeIdx));
-      this._el.fkg.hidden = imp;
-      this._el.fimp.hidden = !imp;
 
       const scaleId = st.attributes.scale_entity;
-      this._el.scale.hidden = !scaleId;
+      this._el.scale.hidden = !scaleId || c.show_scale_note === false;
       if (scaleId) {
         const sc = h.states[scaleId];
         const nm = (sc && sc.attributes.friendly_name) || scaleId;
         this._el.scale.textContent = `\u2696 Weigh-ins from ${nm} are logged automatically.`;
       }
 
-      this._renderStats(entries, imp, today);
-      this._renderChart(entries, imp, today);
-      this._renderList(entries, imp);
+      const series = this._seriesFor(people, h, entries, entityId);
+      this._renderWhoSelect(people, overlay);
+      if (overlay) this._renderPvals(series, unit);
+      else this._renderStats(entries, unit, today);
+      this._renderChart(series, unit, today);
+      this._renderList(entries, unit);
       this._updateHint();
     }
 
-    _renderStats(entries, imp, today) {
+    _seriesFor(people, h, selectedEntries, entityId) {
+      if (!this._overlay) {
+        return [{ entity: entityId, name: "", color: "var(--primary-color)", entries: selectedEntries }];
+      }
+      return people.map((p, i) => {
+        const s = h.states[p.entity];
+        const raw = s && Array.isArray(s.attributes.entries) ? s.attributes.entries : [];
+        const entries = raw
+          .map((e) => [String(e[0]), Number(e[1])])
+          .filter((e) => Number.isFinite(e[1]))
+          .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+        return {
+          entity: p.entity,
+          name: this._personName(p, h),
+          color: this._colorFor(p, i),
+          entries,
+          hidden: this._hidden.has(p.entity),
+        };
+      });
+    }
+
+    _renderWhoSelect(people, overlay) {
+      this._el.fwho.hidden = !overlay;
+      if (!overlay) return;
+      const sig = people.map((p) => `${p.entity}|${this._personName(p, this._hass)}`).join(";");
+      if (sig !== this._whoSig) {
+        this._whoSig = sig;
+        this._el.whoSel.textContent = "";
+        people.forEach((p) => {
+          const o = document.createElement("option");
+          o.value = p.entity;
+          o.textContent = this._personName(p, this._hass);
+          this._el.whoSel.appendChild(o);
+        });
+      }
+      this._el.whoSel.value = this._selected;
+    }
+
+    // Overlay mode replaces the headline with one row per person.
+    _renderPvals(series, unit) {
+      const el = this._el.pvals;
+      el.textContent = "";
+      series.forEach((s) => {
+        const row = document.createElement("div");
+        row.className = "pval";
+        const dot = document.createElement("span");
+        dot.className = "dot";
+        dot.style.background = s.color;
+        const n = document.createElement("span");
+        n.className = "n";
+        n.textContent = s.name;
+        const v = document.createElement("span");
+        v.className = "v";
+        const d = document.createElement("span");
+        d.className = "d";
+        if (!s.entries.length) {
+          v.textContent = "\u2013";
+        } else {
+          const latest = s.entries[s.entries.length - 1][1];
+          v.textContent = fmtWeight(latest, unit);
+          d.textContent = s.entries.length > 1 ? fmtDelta(latest - s.entries[0][1], unit) : "";
+        }
+        if (s.hidden) row.style.opacity = ".45";
+        row.append(dot, n, v, d);
+        el.appendChild(row);
+      });
+    }
+
+    _renderStats(entries, unit, today) {
       const E = this._el;
       if (!entries.length) {
         E.cur.textContent = "\u2013";
@@ -548,53 +764,70 @@
       }
       const [lastDate, cur] = entries[entries.length - 1];
       const t = dayMs(today);
-      E.cur.textContent = fmtWeight(cur, imp);
+      E.cur.textContent = fmtWeight(cur, unit);
       const age = Math.round((t - dayMs(lastDate)) / DAY);
       E.asof.textContent = age === 0 ? "today" : age === 1 ? "yesterday"
         : this._fmtDay(dayMs(lastDate), { day: "numeric", month: "short", year: "numeric" });
-      const delta = (v) => (v === null ? "\u2013" : fmtDelta(cur - v, imp));
+      const delta = (v) => (v === null ? "\u2013" : fmtDelta(cur - v, unit));
       E.s7.textContent = delta(valueOnOrBefore(entries, t - 7 * DAY));
       E.s30.textContent = delta(valueOnOrBefore(entries, t - 30 * DAY));
-      E.sall.textContent = entries.length > 1 ? fmtDelta(cur - entries[0][1], imp) : "\u2013";
+      E.sall.textContent = entries.length > 1 ? fmtDelta(cur - entries[0][1], unit) : "\u2013";
     }
 
-    _renderChart(entries, imp, today) {
+    _renderChart(series, unit, today) {
       const el = this._el.chart;
       const range = RANGES[this._rangeIdx];
       const end0 = dayMs(today);
+      const drawn = series.filter((s) => !s.hidden);
+      const anyEntries = series.some((s) => s.entries.length);
+      const all = drawn.flatMap((s) => s.entries);
       let start, end = end0;
       if (range.days) start = end0 - range.days * DAY;
       else {
-        start = entries.length ? dayMs(entries[0][0]) : end0 - 30 * DAY;
-        if (entries.length) end = Math.max(end0, dayMs(entries[entries.length - 1][0]));
+        // "All" spans every visible line, not just the first and last person.
+        const times = all.map((e) => dayMs(e[0]));
+        start = times.length ? Math.min(...times) : end0 - 30 * DAY;
+        if (times.length) end = Math.max(end0, Math.max(...times));
       }
       if (end - start < 7 * DAY) start = end - 7 * DAY;
 
-      const pts = entries
-        .map(([d, kg]) => ({ date: d, t: dayMs(d), kg, v: imp ? kg * LB_PER_KG : kg }))
-        .filter((p) => p.t >= start && p.t <= end);
+      const toV = (kg) => (unit === UNIT_KG ? kg : kg * LB_PER_KG);
+      const seriesPts = drawn
+        .map((s) => ({
+          ...s,
+          pts: s.entries
+            .map(([d, kg]) => ({ date: d, t: dayMs(d), kg, v: toV(kg) }))
+            .filter((p) => p.t >= start && p.t <= end),
+        }))
+        .filter((s) => s.pts.length);
 
       this._geom = null;
-      if (!pts.length) {
-        el.innerHTML = `<div class="msg">${entries.length ? "No entries in this range" : "Your graph will appear here"}</div>`;
+      if (!seriesPts.length) {
+        const msg = !drawn.length ? "Tap a person above to show their line"
+          : anyEntries ? "No entries in this range" : "Your graph will appear here";
+        el.innerHTML = `<div class="msg">${msg}</div>`;
         this._readoutDefault = "";
         this._el.readout.textContent = "";
         return;
       }
 
-      let min = Math.min(...pts.map((p) => p.v));
-      let max = Math.max(...pts.map((p) => p.v));
-      const minSpan = imp ? 2 : 1;
+      const multi = seriesPts.length > 1;
+      let min = Math.min(...seriesPts.flatMap((s) => s.pts.map((p) => p.v)));
+      let max = Math.max(...seriesPts.flatMap((s) => s.pts.map((p) => p.v)));
+      const minSpan = unit === UNIT_KG ? 1 : 2;
       if (max - min < minSpan) {
         const mid = (min + max) / 2;
         min = mid - minSpan / 2;
         max = mid + minSpan / 2;
       }
       const pad = (max - min) * 0.08;
-      const { ticks, lo, hi, step } = niceTicks(min - pad, max + pad, 4, imp ? [0.5, 1, 2, 7, 14, 28, 56, 112] : null);
+      const steps = unit === UNIT_ST
+        ? [0.5, 1, 2, 7, 14, 28, 56, 112]
+        : unit === UNIT_LB ? [0.5, 1, 2, 5, 10, 20, 50, 100] : null;
+      const { ticks, lo, hi, step } = niceTicks(min - pad, max + pad, 4, steps);
 
       const tickLabel = (v) => {
-        if (!imp) return step < 1 ? v.toFixed(1) : String(Math.round(v));
+        if (unit !== UNIT_ST) return step < 1 ? v.toFixed(1) : String(Math.round(v));
         const t10 = Math.round(v * 10);
         const lb = (t10 % 140) / 10;
         const stn = Math.floor(t10 / 140);
@@ -610,7 +843,7 @@
       const pw = W - left - right, ph = H - top - bottom;
       const X = (t) => left + ((t - start) / (end - start)) * pw;
       const Y = (v) => top + ((hi - v) / (hi - lo)) * ph;
-      pts.forEach((p) => { p.x = X(p.t); p.y = Y(p.v); });
+      seriesPts.forEach((s) => s.pts.forEach((p) => { p.x = X(p.t); p.y = Y(p.v); }));
 
       const grid = ticks.map((v, i) => {
         const y = Y(v).toFixed(1);
@@ -628,13 +861,25 @@
         xl += `<text x="${X(t).toFixed(1)}" y="${H - 6}" text-anchor="${anchor}" font-size="11" fill="var(--secondary-text-color)">${label}</text>`;
       }
 
-      const line = pts.map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(" ");
       const base = (top + ph).toFixed(1);
-      const area = `${line} L${pts[pts.length - 1].x.toFixed(1)} ${base} L${pts[0].x.toFixed(1)} ${base} Z`;
-      const dots = pts.length <= 35
-        ? pts.map((p) => `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3" fill="var(--card-background-color, #fff)" stroke="var(--primary-color)" stroke-width="2"/>`).join("")
-        : "";
-      const lastP = pts[pts.length - 1];
+      const paths = seriesPts.map((s) => {
+        const color = s.color || "var(--primary-color)";
+        const line = s.pts.map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(" ");
+        const area = multi
+          ? ""
+          : `<path d="${line} L${s.pts[s.pts.length - 1].x.toFixed(1)} ${base} L${s.pts[0].x.toFixed(1)} ${base} Z" fill="url(#wtg)" stroke="none"/>`;
+        const dots = s.pts.length <= 35
+          ? s.pts.map((p) => `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3" fill="var(--card-background-color, #fff)" stroke="${color}" stroke-width="2"/>`).join("")
+          : "";
+        const last = s.pts[s.pts.length - 1];
+        return `${area}
+          <path d="${line}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+          ${dots}
+          <circle cx="${last.x.toFixed(1)}" cy="${last.y.toFixed(1)}" r="4.5" fill="${color}"/>`;
+      }).join("");
+
+      const hdots = seriesPts.map((s, i) =>
+        `<circle class="hdot" data-i="${i}" r="6" fill="${s.color || "var(--primary-color)"}" stroke="var(--card-background-color, #fff)" stroke-width="2" visibility="hidden"/>`).join("");
 
       el.innerHTML = `
         <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Weight over time">
@@ -643,20 +888,20 @@
             <stop offset="1" style="stop-color:var(--primary-color)" stop-opacity="0"/>
           </linearGradient></defs>
           ${grid}${xl}
-          <path d="${area}" fill="url(#wtg)" stroke="none"/>
-          <path d="${line}" fill="none" stroke="var(--primary-color)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
-          ${dots}
-          <circle cx="${lastP.x.toFixed(1)}" cy="${lastP.y.toFixed(1)}" r="4.5" fill="var(--primary-color)"/>
+          ${paths}
           <line id="guide" y1="${top}" y2="${top + ph}" stroke="var(--secondary-text-color)" stroke-dasharray="2 3" visibility="hidden"/>
-          <circle id="hdot" r="6" fill="var(--primary-color)" stroke="var(--card-background-color, #fff)" stroke-width="2" visibility="hidden"/>
+          ${hdots}
         </svg>`;
 
-      this._geom = { pts, W, imp };
-      this._readoutDefault = `${pts.length} ${pts.length === 1 ? "entry" : "entries"} \u00B7 ${range.text}`;
+      this._geom = { W, unit, multi, series: seriesPts, lo, hi, top, ph, X, Y };
+      const nEntries = seriesPts.reduce((a, s) => a + s.pts.length, 0);
+      this._readoutDefault = multi
+        ? `${seriesPts.length} people \u00B7 ${range.text}`
+        : `${nEntries} ${nEntries === 1 ? "entry" : "entries"} \u00B7 ${range.text}`;
       this._el.readout.textContent = this._readoutDefault;
     }
 
-    _renderList(entries, imp) {
+    _renderList(entries, unit) {
       const list = this._el.list;
       list.textContent = "";
       entries.slice(-14).reverse().forEach(([d, kg]) => {
@@ -669,7 +914,7 @@
         dd.textContent = this._fmtDay(dayMs(d), { weekday: "short", day: "numeric", month: "short", year: "numeric" });
         const ww = document.createElement("span");
         ww.className = "w";
-        ww.textContent = fmtWeight(kg, imp);
+        ww.textContent = fmtWeight(kg, unit);
         const del = document.createElement("button");
         del.className = "del";
         del.title = "Delete entry";
@@ -689,28 +934,41 @@
       if (!g || !svg) return;
       const r = svg.getBoundingClientRect();
       const x = (ev.clientX - r.left) * (g.W / (r.width || g.W));
-      let best = 0, bd = Infinity;
-      g.pts.forEach((p, i) => {
-        const d = Math.abs(p.x - x);
-        if (d < bd) { bd = d; best = i; }
+      // Snap to the nearest weigh-in across every visible line.
+      let best = null, bd = Infinity;
+      g.series.forEach((s) => {
+        s.pts.forEach((p) => {
+          const d = Math.abs(p.x - x);
+          if (d < bd) { bd = d; best = p; }
+        });
       });
-      const p = g.pts[best];
-      const guide = svg.querySelector("#guide"), dot = svg.querySelector("#hdot");
-      guide.setAttribute("x1", p.x.toFixed(1));
-      guide.setAttribute("x2", p.x.toFixed(1));
+      if (!best) return;
+      const guide = svg.querySelector("#guide");
+      guide.setAttribute("x1", best.x.toFixed(1));
+      guide.setAttribute("x2", best.x.toFixed(1));
       guide.setAttribute("visibility", "visible");
-      dot.setAttribute("cx", p.x.toFixed(1));
-      dot.setAttribute("cy", p.y.toFixed(1));
-      dot.setAttribute("visibility", "visible");
+      // Each line reports the value it held on (or before) the hovered date.
+      const parts = [];
+      const dots = svg.querySelectorAll(".hdot");
+      g.series.forEach((s, i) => {
+        const dot = dots[i];
+        let p = null;
+        for (const q of s.pts) { if (q.t <= best.t) p = q; else break; }
+        if (!p || !dot) { if (dot) dot.setAttribute("visibility", "hidden"); return; }
+        dot.setAttribute("cx", p.x.toFixed(1));
+        dot.setAttribute("cy", p.y.toFixed(1));
+        dot.setAttribute("visibility", "visible");
+        parts.push(g.multi ? `${s.name}: ${fmtWeight(p.kg, g.unit)}` : fmtWeight(p.kg, g.unit));
+      });
       this._el.readout.textContent =
-        `${this._fmtDay(p.t, { weekday: "short", day: "numeric", month: "short", year: "numeric" })} \u00B7 ${fmtWeight(p.kg, g.imp)}`;
+        `${this._shortDate(best.t)}${parts.length ? ` \u00B7 ${parts.join(" \u00B7 ")}` : ""}`;
     }
 
     _clearPoint() {
       const svg = this._el.chart.querySelector("svg");
       if (svg) {
         svg.querySelector("#guide")?.setAttribute("visibility", "hidden");
-        svg.querySelector("#hdot")?.setAttribute("visibility", "hidden");
+        svg.querySelectorAll(".hdot").forEach((d) => d.setAttribute("visibility", "hidden"));
       }
       this._el.readout.textContent = this._readoutDefault;
     }
@@ -729,9 +987,11 @@
       // Tap a row to load it into the form for editing.
       this._el.date.value = date;
       this._dateTouched = true;
-      this._setWeightInputs(Number(row.dataset.kg), this._imp);
+      this._setWeightInputs(Number(row.dataset.kg), this._unit);
       this._updateHint();
-      (this._imp ? this._el.st : this._el.kg).focus();
+      const input = this._unit === UNIT_LB ? this._el.lbonly
+        : this._unit === UNIT_ST ? this._el.st : this._el.kg;
+      input.focus();
     }
 
     async _save() {
@@ -739,7 +999,11 @@
       const date = this._el.date.value;
       if (!date) return this._status("Pick a date first", true);
       const data = { date };
-      if (this._imp) {
+      if (this._unit === UNIT_LB) {
+        const lb = parseFloat(this._el.lbonly.value);
+        if (!Number.isFinite(lb)) return this._status("Enter your weight in pounds", true);
+        data.weight_lb = lb;
+      } else if (this._unit === UNIT_ST) {
         const s = parseFloat(this._el.st.value);
         const l = parseFloat(this._el.lb.value || "0");
         if (!Number.isFinite(s)) return this._status("Enter your weight in stone", true);
@@ -778,6 +1042,13 @@
     .opt input { width: 18px; height: 18px; flex: none; }
     .opt small { color: var(--secondary-text-color); }
     .note { font-size: .8rem; color: var(--secondary-text-color); margin-top: 4px; }
+    .colors { margin-top: 6px; }
+    .color-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; color: var(--primary-text-color); font-size: .95rem; }
+    .color-row .sw { width: 16px; height: 16px; border-radius: 50%; flex: none; }
+    .color-row .nm { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .color-row select { width: auto; flex: none; padding: 6px 8px; }
+    input[type=color] { width: 36px; height: 36px; padding: 2px; flex: none; box-sizing: border-box; border: 1px solid var(--divider-color);
+      border-radius: 8px; background: var(--secondary-background-color); color-scheme: light dark; }
   `;
 
   class WeightTrackerCardEditor extends HTMLElement {
@@ -825,17 +1096,37 @@
         this.shadowRoot.innerHTML = `
           <style>${EDITOR_CSS}</style>
           <div class="row"><label class="t" for="title">Title (optional)</label>
-            <input type="text" id="title" placeholder="Defaults to the person's name"></div>
+            <input type="text" id="title"></div>
           <div class="row">
             <label class="t">Who this card shows</label>
             <label class="opt"><input type="checkbox" id="all"><span>Everyone <small>&ndash; one card with a person selector at the top</small></span></label>
             <div id="list"></div>
             <div class="note" id="note"></div>
           </div>
+          <div class="row" id="overlayRow" hidden>
+            <label class="opt"><input type="checkbox" id="overlay"><span>One shared chart <small>&ndash; everyone on the same graph, a colour per person</small></span></label>
+            <div class="colors" id="colors"></div>
+            <div class="note" id="overlayNote" hidden></div>
+          </div>
+          <div class="row">
+            <label class="t">Show on the card</label>
+            <label class="opt" id="nameRow"><input type="checkbox" id="show_name"><span>Name and title</span></label>
+            <label class="opt"><input type="checkbox" id="show_avatar"><span>Profile picture</span></label>
+            <label class="opt"><input type="checkbox" id="show_stats"><span>7-day and 30-day changes</span></label>
+            <label class="opt"><input type="checkbox" id="show_unit_toggle"><span>kg / lb / stone switch</span></label>
+            <label class="opt"><input type="checkbox" id="show_entries"><span>Recent entries list</span></label>
+            <div class="note" id="displayNote" hidden></div>
+          </div>
           <div class="row"><label class="t" for="days">Starting range</label>
             <select id="days">${RANGES.map((r) => `<option value="${r.days}">${r.text.replace(/^last /, "Last ").replace("all time", "All time")}</option>`).join("")}</select></div>`;
         const $ = (id) => this.shadowRoot.getElementById(id);
-        this._el = { title: $("title"), all: $("all"), list: $("list"), note: $("note"), days: $("days") };
+        this._el = {
+          title: $("title"), all: $("all"), list: $("list"), note: $("note"), days: $("days"),
+          overlayRow: $("overlayRow"), overlay: $("overlay"), colors: $("colors"), overlayNote: $("overlayNote"),
+          nameRow: $("nameRow"), displayNote: $("displayNote"),
+          show_name: $("show_name"), show_avatar: $("show_avatar"), show_stats: $("show_stats"),
+          show_unit_toggle: $("show_unit_toggle"), show_entries: $("show_entries"),
+        };
         this._el.title.addEventListener("input", () => this._emit({ title: this._el.title.value || undefined }));
         this._el.days.addEventListener("change", () => this._emit({ days: Number(this._el.days.value) }));
         this._el.all.addEventListener("change", () => {
@@ -843,6 +1134,12 @@
           else this._emitWho(this._checked());
         });
         this._el.list.addEventListener("change", () => this._emitWho(this._checked()));
+        this._el.overlay.addEventListener("change", () =>
+          this._emit({ overlay: this._el.overlay.checked || undefined }));
+        // Display toggles default to on, so only "off" is stored.
+        ["show_name", "show_avatar", "show_stats", "show_unit_toggle", "show_entries"].forEach((key) =>
+          this._el[key].addEventListener("change", () =>
+            this._emit({ [key]: this._el[key].checked ? undefined : false })));
       }
       const ids = this._available();
       const sig = ids.map((id) => `${id}|${this._label(id)}`).join(";");
@@ -863,7 +1160,7 @@
           l.append(cb, sp);
           this._el.list.appendChild(l);
         });
-        if (!ids.length) this._el.list.innerHTML = `<div class="note">No Weight Tracker people found yet.</div>`;
+        if (!ids.length) this._el.list.innerHTML = `<div class="note">No weight sensors found yet.</div>`;
       }
       this._sync();
     }
@@ -883,8 +1180,28 @@
       E.list.querySelectorAll("input[data-entity]").forEach((cb) => { cb.checked = picked.has(cb.dataset.entity); });
       E.note.textContent = all ? "" : picked.size === 0
         ? "Nothing selected: the card shows the first person it finds."
-        : picked.size === 1 ? "One person: a plain card without a selector." : "Several people: a selector appears at the top.";
-      const days = String(c.days === undefined ? 90 : c.days);
+        : picked.size === 1 ? "One person: a plain card without a selector."
+        : c.overlay ? "One shared chart with a colour per person."
+        : "Several people: a selector appears at the top.";
+      E.overlayRow.hidden = !all && picked.size < 2;
+      E.overlay.checked = !!c.overlay;
+      // In a shared card the selected person's name is always shown, so only
+      // the profile picture remains optional.
+      const joint = all || picked.size > 1;
+      E.nameRow.hidden = joint;
+      E.displayNote.hidden = !joint;
+      if (joint) {
+        E.displayNote.textContent = "A shared card always shows the selected person's name above the graph, so you can see who a weigh-in is for. Only the picture is optional.";
+        E.show_name.checked = true;
+      } else {
+        E.show_name.checked = c.show_name !== false;
+      }
+      E.show_avatar.checked = c.show_avatar !== false;
+      E.show_stats.checked = c.show_stats !== false;
+      E.show_unit_toggle.checked = c.show_unit_toggle !== false;
+      E.show_entries.checked = c.show_entries !== false;
+      this._renderColors();
+      const days = String(c.days === undefined ? 91 : c.days);
       if (![...E.days.options].some((o) => o.value === days)) {
         const o = document.createElement("option");
         o.value = days;
@@ -894,12 +1211,73 @@
       if (E.days.value !== days) E.days.value = days;
     }
 
+    // Colour rows only make sense for an explicit list in shared-chart mode.
+    _renderColors() {
+      const c = this._config, E = this._el;
+      const on = !!c.overlay && c.entities !== "all" && this._list().length > 1;
+      E.colors.hidden = !on;
+      E.overlayNote.hidden = !(c.overlay && c.entities === "all");
+      if (c.overlay && c.entities === "all") {
+        E.overlayNote.textContent = "Colours are assigned automatically. Pick people individually to choose them.";
+      }
+      if (!on) {
+        E.colors.textContent = "";
+        this._colorSig = "";
+        return;
+      }
+      const list = this._list();
+      const sig = list.map((e) => `${e.entity}|${e.color || ""}`).join(";");
+      if (sig === this._colorSig) return;
+      this._colorSig = sig;
+      E.colors.textContent = "";
+      list.forEach((e, i) => {
+        const color = SERIES_COLORS[e.color] || e.color || SERIES_COLORS[SERIES_ORDER[i % SERIES_ORDER.length]];
+        const row = document.createElement("div");
+        row.className = "color-row";
+        const sw = document.createElement("span");
+        sw.className = "sw";
+        sw.style.background = color;
+        const nm = document.createElement("span");
+        nm.className = "nm";
+        nm.textContent = this._label(e.entity);
+        const sel = document.createElement("select");
+        [["", "Auto"], ...SERIES_ORDER.map((k) => [k, k[0].toUpperCase() + k.slice(1)])].forEach(([v, txt]) => {
+          const o = document.createElement("option");
+          o.value = v;
+          o.textContent = txt;
+          sel.appendChild(o);
+        });
+        sel.value = SERIES_ORDER.includes(e.color) ? e.color : "";
+        sel.addEventListener("change", () => this._setColor(e.entity, sel.value || undefined));
+        const pick = document.createElement("input");
+        pick.type = "color";
+        pick.value = /^#[0-9a-f]{6}$/i.test(color) ? color : "#808080";
+        pick.title = "Custom colour";
+        pick.addEventListener("input", () => { sw.style.background = pick.value; });
+        pick.addEventListener("change", () => this._setColor(e.entity, pick.value));
+        row.append(sw, nm, sel, pick);
+        E.colors.appendChild(row);
+      });
+    }
+
+    _setColor(entity, color) {
+      if (this._config.entities === "all") return;
+      const list = this._list().map((e) => {
+        if (e.entity !== entity) return e;
+        const next = { ...e };
+        if (color) next.color = color;
+        else delete next.color;
+        return next;
+      });
+      this._emit({ entities: list.map((e) => (e.name || e.color ? e : e.entity)) });
+    }
+
     _emitWho(ids) {
       const existing = this._list();
       const objs = ids.map((id) => existing.find((e) => e.entity === id) || { entity: id });
       if (!objs.length) this._emit({ entity: undefined, entities: undefined });
-      else if (objs.length === 1 && !objs[0].name) this._emit({ entity: objs[0].entity, entities: undefined });
-      else this._emit({ entities: objs.map((o) => (o.name ? o : o.entity)), entity: undefined });
+      else if (objs.length === 1 && !objs[0].name && !objs[0].color) this._emit({ entity: objs[0].entity, entities: undefined });
+      else this._emit({ entities: objs.map((o) => (o.name || o.color ? o : o.entity)), entity: undefined });
     }
 
     _emit(patch) {
@@ -922,8 +1300,8 @@
   if (!window.customCards.some((c) => c.type === "weight-tracker-card")) {
     window.customCards.push({
       type: "weight-tracker-card",
-      name: "Weight Tracker",
-      description: "Log, chart and review your weight in kg or stone & pounds.",
+      name: "Simple Weight Tracker",
+      description: "Log, chart and review weight in kg, pounds, or stone and pounds.",
       preview: false,
     });
   }

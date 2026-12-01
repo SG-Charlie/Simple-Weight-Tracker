@@ -6,6 +6,7 @@ from homeassistant import config_entries
 from homeassistant.data_entry_flow import FlowResultType
 
 from custom_components.weight_tracker.const import (
+    CONF_LOG_ENTRIES,
     CONF_NAME,
     CONF_PERSON,
     CONF_SCALE_MAX,
@@ -89,4 +90,8 @@ async def test_options_flow_saves_settings(hass, entry) -> None:
     )
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert entry.options == {CONF_SCALE_MIN: 60.0, CONF_SCALE_MAX: 90.0}
+    assert entry.options == {
+        CONF_SCALE_MIN: 60.0,
+        CONF_SCALE_MAX: 90.0,
+        CONF_LOG_ENTRIES: True,
+    }

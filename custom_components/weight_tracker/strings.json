@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Add a person",
-        "description": "Each person gets their own weight sensor, unit toggle and history. Add the integration again for each additional person.",
+        "description": "Each person gets their own weight sensor, units and history. Add the integration again for each additional person.",
         "data": {
           "name": "Name",
           "person": "Home Assistant person",
@@ -36,6 +36,10 @@
           "name": "Weight (kg)",
           "description": "Weight in kilograms."
         },
+        "weight_lb": {
+          "name": "Weight (lb)",
+          "description": "Weight in pounds. Use instead of weight_kg."
+        },
         "stone": {
           "name": "Stone",
           "description": "Whole stone, used together with pounds instead of kg."
@@ -43,6 +47,16 @@
         "pounds": {
           "name": "Pounds",
           "description": "Pounds, used together with stone instead of kg."
+        }
+      }
+    },
+    "set_unit": {
+      "name": "Set unit",
+      "description": "Changes how this person's weight is shown on the card and in weigh-in messages.",
+      "fields": {
+        "unit": {
+          "name": "Unit",
+          "description": "kg, lb, or st_lb for stone and pounds."
         }
       }
     },
@@ -60,19 +74,21 @@
   "options": {
     "step": {
       "init": {
-        "title": "Weight Tracker settings",
+        "title": "Simple Weight Tracker settings",
         "description": "A smart scale logs today's weight about 30 seconds after the reading settles. Readings on the same day replace each other. If two people share one scale, set a weight range for each so readings go to the right person.",
         "data": {
           "person": "Home Assistant person",
           "scale_entity": "Smart scale entity",
           "scale_min_kg": "Lowest accepted reading (kg)",
-          "scale_max_kg": "Highest accepted reading (kg)"
+          "scale_max_kg": "Highest accepted reading (kg)",
+          "log_entries": "Show weigh-ins in Activity"
         },
         "data_description": {
           "person": "Used to show their picture on the card.",
           "scale_entity": "Any sensor reporting weight in kg, g, lb, oz or st.",
           "scale_min_kg": "Readings below this are ignored. Optional.",
-          "scale_max_kg": "Readings above this are ignored. Optional."
+          "scale_max_kg": "Readings above this are ignored. Optional.",
+          "log_entries": "Writes each weigh-in to the logbook so it appears in History and on this device's Activity tab. Weight is health data, so turn this off if you share your logbook."
         }
       }
     },

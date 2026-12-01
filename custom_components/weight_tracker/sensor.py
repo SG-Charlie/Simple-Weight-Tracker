@@ -11,7 +11,6 @@ from homeassistant.const import UnitOfMass
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
-from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import (
     AddEntitiesCallback,
     async_get_current_platform,
@@ -19,16 +18,18 @@ from homeassistant.helpers.entity_platform import (
 from homeassistant.util import dt as dt_util
 
 from . import WeightConfigEntry
-from .const import DOMAIN, KG_PER_LB
+from .const import KG_PER_LB, UNITS
 from .entity import WeightEntity
 
 ADD_ENTRY_SCHEMA = {
     vol.Optional("date"): cv.date,
     vol.Optional("weight_kg"): vol.Coerce(float),
+    vol.Optional("weight_lb"): vol.Coerce(float),
     vol.Optional("stone"): vol.All(vol.Coerce(float), vol.Range(min=0)),
     vol.Optional("pounds"): vol.All(vol.Coerce(float), vol.Range(min=0)),
 }
 REMOVE_ENTRY_SCHEMA = {vol.Required("date"): cv.date}
+SET_UNIT_SCHEMA = {vol.Required("unit"): vol.In(UNITS)}
 
 
 async def async_setup_entry(
@@ -43,6 +44,7 @@ async def async_setup_entry(
     platform.async_register_entity_service(
         "remove_entry", REMOVE_ENTRY_SCHEMA, "async_remove_entry"
     )
+    platform.async_register_entity_service("set_unit", SET_UNIT_SCHEMA, "async_set_unit")
 
 
 class WeightSensor(WeightEntity, SensorEntity):
@@ -64,41 +66,49 @@ class WeightSensor(WeightEntity, SensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         latest = self._data.latest
-        switch_id = er.async_get(self.hass).async_get_entity_id(
-            "switch", DOMAIN, f"{self._entry.entry_id}_imperial"
-        )
         return {
             "person": self._data.name,
             "person_entity": self._data.person_entity,
             "scale_entity": self._data.scale_entity,
-            "imperial_switch": switch_id,
+            "unit": self._data.unit,
             "last_entry_date": latest[0] if latest else None,
             "entries": self._data.sorted_entries,
         }
 
-    # ---- entity services (weight_tracker.add_entry / remove_entry) ----
+    # ---- entity services (weight_tracker.add_entry / remove_entry / set_unit) ----
 
     async def async_add_entry(
         self,
         date: date_type | None = None,
         weight_kg: float | None = None,
+        weight_lb: float | None = None,
         stone: float | None = None,
         pounds: float | None = None,
     ) -> None:
         day = date or dt_util.now().date()
+        given = [
+            weight_kg is not None,
+            weight_lb is not None,
+            stone is not None or pounds is not None,
+        ]
+        if sum(given) > 1:
+            raise ServiceValidationError(
+                "Use one of weight_kg, weight_lb, or stone/pounds, not several"
+            )
         if weight_kg is not None:
-            if stone is not None or pounds is not None:
-                raise ServiceValidationError(
-                    "Use either weight_kg, or stone and/or pounds, not both"
-                )
             kg = weight_kg
+        elif weight_lb is not None:
+            kg = weight_lb * KG_PER_LB
         elif stone is not None or pounds is not None:
             kg = ((stone or 0) * 14 + (pounds or 0)) * KG_PER_LB
         else:
             raise ServiceValidationError(
-                "Provide weight_kg, or stone and/or pounds"
+                "Provide weight_kg, weight_lb, or stone and/or pounds"
             )
         await self._data.async_add_entry(day, kg)
 
     async def async_remove_entry(self, date: date_type) -> None:
         await self._data.async_remove_entry(date)
+
+    async def async_set_unit(self, unit: str) -> None:
+        await self._data.async_set_unit(unit)

@@ -11,7 +11,6 @@ or automatically from a smart-scale entity. History is mirrored into long-term s
   - `data.py` — `WeightData`: storage, validation, dispatcher notifications
   - `entity.py` — base `WeightEntity` (push updates, device info)
   - `sensor.py` — latest weight + `entries` history attribute + entity services
-  - `switch.py` — kg vs stone/lb toggle
   - `scale.py` — 30s settle logic for auto-logging from a scale entity
   - `statistics.py` — best-effort long-term statistics import (never fatal)
   - `frontend/weight-tracker-card.js` — dashboard card + editor
@@ -34,13 +33,16 @@ wsl -d Ubuntu-26.04 -- bash -lc "cd '/mnt/c/...' && .venv-wsl/bin/ruff check ."
 
 - Weights are stored and compared in **kg**; imperial is display/input only.
 - An entry is keyed by `YYYY-MM-DD`; adding the same date **replaces** it.
+- Removing a person keeps a copy of their entries (keyed by `statistic_id`), so
+  adding the same name again restores the history; long-term statistics are a
+  best-effort second source for entries lost by older versions.
 - Never change an existing `unique_id`, `statistic_id`, or entity ID format — users
   have history and statistics attached to them. Migrations go through
   `async_migrate_entry` + a `VERSION` bump.
 - Network/state I/O belongs in `ScaleListener` / `WeightData`, not in entity properties.
 - The card finds its sensor by entity attributes: a `sensor.*` state whose attributes
-  contain an `entries` list and an `imperial_switch` key. Keep that contract or update
-  the card in the same change.
+  contain an `entries` list plus a `unit` key (older sensors used `imperial_switch`).
+  Keep that contract or update the card in the same change.
 - `strings.json` and `translations/en.json` must stay identical; edit both.
 - Changes must keep the integration loading without a config entry (`async_setup` only
   registers the card).

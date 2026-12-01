@@ -22,6 +22,7 @@ from homeassistant.helpers.selector import (
 from homeassistant.util import slugify
 
 from .const import (
+    CONF_LOG_ENTRIES,
     CONF_NAME,
     CONF_PERSON,
     CONF_SCALE,
@@ -110,6 +111,7 @@ class WeightTrackerOptionsFlow(OptionsFlow):
                 vol.Optional(CONF_SCALE): SCALE_SELECTOR,
                 vol.Optional(CONF_SCALE_MIN): KG_SELECTOR,
                 vol.Optional(CONF_SCALE_MAX): KG_SELECTOR,
+                vol.Optional(CONF_LOG_ENTRIES, default=True): bool,
             }
         )
         return self.async_show_form(

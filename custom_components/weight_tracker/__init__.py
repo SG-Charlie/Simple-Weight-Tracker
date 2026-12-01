@@ -14,23 +14,29 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
+from homeassistant.util import dt as dt_util
 from homeassistant.util import slugify
 
 from .const import CONF_NAME, CONF_STATISTIC_ID, DOMAIN, STORAGE_VERSION
-from .data import WeightData, storage_key
+from .data import WeightData, removed_storage_key, storage_key
 from .scale import ScaleListener
-from .statistics import async_clear_statistics, async_import_statistics
+from .statistics import (
+    async_clear_statistics,
+    async_import_statistics,
+    async_restore_from_statistics,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
 CARD_URL = f"/{DOMAIN}_static/weight-tracker-card.js"
 CARD_FILE = Path(__file__).parent / "frontend" / "weight-tracker-card.js"
 
-PLATFORMS = [Platform.SENSOR, Platform.SWITCH]
+PLATFORMS = [Platform.SENSOR]
 # Form helper entities from version 1; the dashboard card replaces them.
 # The platform modules are gone, but existing installs still have the old
-# registry entries, so they are pruned on setup.
-OBSOLETE_DOMAINS = {"number", "date", "button"}
+# registry entries, so they are pruned on setup. The same goes for the old
+# "Imperial units" switch: units now live in the card.
+OBSOLETE_DOMAINS = {"number", "date", "button", "switch"}
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
@@ -55,7 +61,7 @@ async def _async_register_card(hass: HomeAssistant) -> None:
 
         add_extra_js_url(hass, f"{CARD_URL}?v={version}")
     except Exception:  # noqa: BLE001
-        _LOGGER.warning("Could not register the Weight Tracker card", exc_info=True)
+        _LOGGER.warning("Could not register the Simple Weight Tracker card", exc_info=True)
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
@@ -106,12 +112,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: WeightConfigEntry) -> bo
 
     # Once Home Assistant has started (the recorder is up), make sure the
     # long-term statistics match what is stored.
-    async_at_started(
-        hass,
-        lambda _hass: async_import_statistics(
-            hass, data.statistic_id, data.name, data.entries
-        ),
-    )
+    async def async_started(_hass: HomeAssistant) -> None:
+        # The statistics can outlive a deleted person's own storage, so use
+        # them to bring the history back when there are no entries yet.
+        if not data.entries:
+            await data.async_restore(
+                await async_restore_from_statistics(hass, data.statistic_id)
+            )
+        async_import_statistics(hass, data.statistic_id, data.name, data.entries)
+
+    async_at_started(hass, async_started)
     return True
 
 
@@ -124,6 +134,15 @@ async def async_unload_entry(hass: HomeAssistant, entry: WeightConfigEntry) -> b
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Delete a person's stored data when their entry is removed."""
-    await Store(hass, STORAGE_VERSION, storage_key(entry.entry_id)).async_remove()
+    """Keep a copy of the history, so re-adding the person restores it."""
+    store = Store(hass, STORAGE_VERSION, storage_key(entry.entry_id))
+    stored = await store.async_load()
+    if stored and stored.get("entries"):
+        archived = {**stored, "removed_at": dt_util.utcnow().isoformat()}
+        await Store(
+            hass,
+            STORAGE_VERSION,
+            removed_storage_key(entry.data[CONF_STATISTIC_ID]),
+        ).async_save(archived)
+    await store.async_remove()
     async_clear_statistics(hass, entry.data[CONF_STATISTIC_ID])
