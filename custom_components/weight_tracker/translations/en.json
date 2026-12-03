@@ -69,6 +69,30 @@
           "description": "Date of the entry to delete."
         }
       }
+    },
+    "export_entries": {
+      "name": "Export entries",
+      "description": "Exports one person's weigh-ins as CSV. Returns the CSV in the service response.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Person entry",
+          "description": "The Simple Weight Tracker config entry (person) to export."
+        }
+      }
+    },
+    "import_entries": {
+      "name": "Import entries",
+      "description": "Imports weigh-ins from CSV for one person. Rows with the same date replace the existing entry; other dates are kept.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Person entry",
+          "description": "The Simple Weight Tracker config entry (person) to import into."
+        },
+        "csv": {
+          "name": "CSV",
+          "description": "CSV text with a date column and a weight_kg (or weight_lb/weight) column."
+        }
+      }
     }
   },
   "options": {

@@ -262,3 +262,72 @@ async def test_log_entries_option_suppresses_the_logbook(data, hass) -> None:
     await hass.async_block_till_done()
 
     assert events == []
+
+
+def test_export_csv_uses_kg_and_chronological_order(data) -> None:
+    data.entries = {"2026-01-03": 80.125, "2026-01-02": 81.0}
+
+    assert data.export_csv() == (
+        "date,weight_kg\n"
+        "2026-01-02,81.00\n"
+        "2026-01-03,80.12\n"
+    )
+
+
+@pytest.mark.parametrize(
+    ("csv_text", "expected"),
+    [
+        ("date,weight_kg\n2026-01-02,81.25\n", {"2026-01-02": 81.25}),
+        ("date,weight_lb\n2026-01-02,180\n", {"2026-01-02": 81.65}),
+        ("2026-01-02,81.25\n", {"2026-01-02": 81.25}),
+    ],
+)
+def test_parse_csv(csv_text, expected) -> None:
+    assert WeightData.parse_csv(csv_text) == expected
+
+
+def test_parse_csv_rejects_invalid_rows(data) -> None:
+    tomorrow = dt_util.now().date() + timedelta(days=1)
+
+    with pytest.raises(ServiceValidationError, match="No valid weigh-ins"):
+        WeightData.parse_csv(
+            f"date,weight_kg\n{tomorrow.isoformat()},81\nnot-a-date,70\n"
+        )
+
+
+async def test_import_csv_merges_and_reports_changes(data, hass) -> None:
+    today = dt_util.now().date()
+    same = today - timedelta(days=1)
+    new = today - timedelta(days=2)
+    await data.async_add_entry(today, 80.0)
+    await data.async_add_entry(same, 81.0)
+
+    result = await data.async_import_csv(
+        "date,weight_kg\n"
+        f"{today.isoformat()},79.5\n"
+        f"{same.isoformat()},81.0\n"
+        f"{new.isoformat()},82.0\n"
+    )
+
+    assert result == {"imported": 1, "replaced": 1, "skipped": 1, "total": 3}
+    assert data.entries == {
+        today.isoformat(): 79.5,
+        same.isoformat(): 81.0,
+        new.isoformat(): 82.0,
+    }
+
+    reloaded = WeightData(hass, data.entry)
+    await reloaded.async_load()
+    assert reloaded.entries == data.entries
+
+
+async def test_import_csv_writes_one_logbook_summary(data, hass) -> None:
+    hass.config.components.add("logbook")
+    events = async_capture_events(hass, EVENT_LOGBOOK_ENTRY)
+
+    await data.async_import_csv("date,weight_kg\n2026-01-02,81.25\n")
+    await hass.async_block_till_done()
+
+    assert [event.data["message"] for event in events] == [
+        "Imported 1 weigh-in(s) from CSV (1 new, 0 replaced)"
+    ]

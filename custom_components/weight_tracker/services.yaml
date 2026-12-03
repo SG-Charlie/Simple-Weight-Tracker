@@ -46,3 +46,39 @@ remove_entry:
       required: true
       selector:
         date:
+
+set_unit:
+  target:
+    entity:
+      integration: weight_tracker
+      domain: sensor
+  fields:
+    unit:
+      required: true
+      selector:
+        select:
+          options:
+            - kg
+            - lb
+            - st_lb
+
+export_entries:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: weight_tracker
+
+import_entries:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: weight_tracker
+    csv:
+      required: true
+      selector:
+        text:
+          multiline: true
