@@ -2,10 +2,12 @@
   "domain": "weight_tracker",
   "name": "Simple Weight Tracker",
   "codeowners": ["@SG-Charlie"],
+  "categories": ["health_wellbeing"],
   "config_flow": true,
   "after_dependencies": [
-    "http",
     "frontend",
+    "http",
+    "logbook",
     "recorder"
   ],
   "documentation": "https://github.com/SG-Charlie/Simple-Weight-Tracker#readme",
