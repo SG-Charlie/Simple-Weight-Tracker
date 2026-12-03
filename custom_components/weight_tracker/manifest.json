@@ -8,7 +8,7 @@
     "frontend",
     "recorder"
   ],
-  "documentation": "https://github.com/SG-Charlie/Simple-Weight-Tracker",
+  "documentation": "https://github.com/SG-Charlie/Simple-Weight-Tracker#readme",
   "integration_type": "service",
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/SG-Charlie/Simple-Weight-Tracker/issues",

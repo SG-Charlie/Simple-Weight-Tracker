@@ -1,12 +1,17 @@
-"""Latest weight sensor (carries the full history as an attribute)."""
+"""Weight sensors: latest weight and time since the last weigh-in."""
 
 from __future__ import annotations
 
 from datetime import date as date_type
+from datetime import datetime
 from typing import Any
 
 import voluptuous as vol
-from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorStateClass,
+)
 from homeassistant.const import UnitOfMass
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
@@ -15,6 +20,7 @@ from homeassistant.helpers.entity_platform import (
     AddEntitiesCallback,
     async_get_current_platform,
 )
+from homeassistant.helpers.event import async_track_time_change
 from homeassistant.util import dt as dt_util
 
 from . import WeightConfigEntry
@@ -37,7 +43,12 @@ async def async_setup_entry(
     entry: WeightConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    async_add_entities([WeightSensor(entry.runtime_data, entry)])
+    async_add_entities(
+        [
+            WeightSensor(entry.runtime_data, entry),
+            DaysSinceWeighInSensor(entry.runtime_data, entry),
+        ]
+    )
 
     platform = async_get_current_platform()
     platform.async_register_entity_service("add_entry", ADD_ENTRY_SCHEMA, "async_add_entry")
@@ -112,3 +123,45 @@ class WeightSensor(WeightEntity, SensorEntity):
 
     async def async_set_unit(self, unit: str) -> None:
         await self._data.async_set_unit(unit)
+
+
+class DaysSinceWeighInSensor(WeightEntity, SensorEntity):
+    """Days since this person's last weigh-in, for reminder automations."""
+
+    _attr_name = "Days since weigh-in"
+    _attr_native_unit_of_measurement = "d"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_suggested_display_precision = 0
+
+    def __init__(self, data, entry) -> None:
+        super().__init__(data, entry, "days_since_weigh_in")
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        # Recalculate at local midnight so the count does not go stale.
+        self.async_on_remove(
+            async_track_time_change(
+                self.hass, self._async_midnight, hour=0, minute=0, second=0
+            )
+        )
+
+    async def _async_midnight(self, _now: datetime) -> None:
+        self.async_write_ha_state()
+
+    @property
+    def native_value(self) -> int | None:
+        latest = self._data.latest
+        if latest is None:
+            return None
+        day = date_type.fromisoformat(latest[0])
+        delta = dt_util.now().date() - day
+        return max(0, delta.days)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        latest = self._data.latest
+        return {
+            "person": self._data.name,
+            "last_weigh_in": latest[0] if latest else None,
+            "last_weight_kg": latest[1] if latest else None,
+        }
