@@ -30,11 +30,5 @@ CSV headers may use `date,weight_kg`, `date,weight_lb`, or `date,weight`; a head
 date,weight_kg
 2025-01-02,81.25
 ```
+<img width="640" height="408" alt="image" src="https://github.com/user-attachments/assets/80d4ffb0-3376-4c3d-bb1c-1a9864c1df15" />
 
-## Development
-
-Run the test suite under WSL:
-
-```powershell
-wsl -d Ubuntu-26.04 -- bash scripts/test-wsl.sh
-```
