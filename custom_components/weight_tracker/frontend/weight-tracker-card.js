@@ -9,6 +9,17 @@
   const UNIT_KG = "kg";
   const UNIT_LB = "lb";
   const UNIT_ST = "st_lb";
+  // Only plain colour values are accepted from card config: hex, rgb()/hsl(),
+  // or a CSS variable. Anything else falls back to the palette.
+  const SAFE_COLOR = /^(#[0-9a-f]{3,8}|(rgb|hsl)a?\([0-9\s.,%/a-z-]+\)|var\(--[a-z0-9_-]+(,\s*[#a-z0-9\s.,%-]+)?\))$/i;
+  // Escape a value before it is placed inside an HTML/SVG attribute.
+  const escAttr = (v) => String(v)
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+
   const SERIES_COLORS = {
     teal: "#1a9e8f",
     blue: "#2f74c9",
@@ -234,7 +245,7 @@
     _colorFor(p, i) {
       const c = p && p.color;
       if (c && SERIES_COLORS[c]) return SERIES_COLORS[c];
-      if (c && /^(#|rgb|hsl|var\()/.test(String(c))) return c;
+      if (c && SAFE_COLOR.test(String(c).trim())) return String(c).trim();
       return SERIES_COLORS[SERIES_ORDER[i % SERIES_ORDER.length]];
     }
 
@@ -880,7 +891,7 @@
       const base = (top + ph).toFixed(1);
       const focused = seriesPts.some((s) => s.active === false);
       const paths = seriesPts.map((s) => {
-        const color = s.color || "var(--primary-color)";
+        const color = escAttr(s.color || "var(--primary-color)");
         const isActive = !focused || s.active;
         const opacity = isActive ? 1 : 0.25;
         const line = s.pts.map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(" ");
@@ -898,7 +909,7 @@
       }).join("");
 
       const hdots = seriesPts.map((s, i) =>
-        `<circle class="hdot" data-i="${i}" r="6" fill="${s.color || "var(--primary-color)"}" stroke="var(--card-background-color, #fff)" stroke-width="2" visibility="hidden"/>`).join("");
+        `<circle class="hdot" data-i="${i}" r="6" fill="${escAttr(s.color || "var(--primary-color)")}" stroke="var(--card-background-color, #fff)" stroke-width="2" visibility="hidden"/>`).join("");
 
       el.innerHTML = `
         <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Weight over time">
