@@ -77,7 +77,12 @@ def async_clear_statistics(hass: HomeAssistant, statistic_id: str) -> None:
 
 
 def entries_from_statistics(rows: list[dict]) -> dict[str, float]:
-    """Turn daily statistics rows into dated weigh-ins.
+    """Turn hourly statistics rows into dated weigh-ins.
+
+    Entries are written at 12:00 UTC and read back with the ``hour`` period,
+    so ``start`` is that exact moment and its UTC date is the weigh-in date
+    in every time zone. (The ``day`` period reports local midnight, which
+    is the previous UTC day east of Greenwich.)
 
     ``statistics_during_period`` reports ``start`` as a Unix timestamp in
     seconds; older/other APIs sometimes use milliseconds, so accept both.
@@ -123,7 +128,7 @@ async def async_restore_from_statistics(
 
         kwargs: dict = {
             "statistic_ids": {statistic_id},
-            "period": "day",
+            "period": "hour",
             "types": {"mean"},
         }
         # "units" was added to the API after the other arguments.

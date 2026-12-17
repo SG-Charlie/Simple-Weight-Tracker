@@ -161,7 +161,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: WeightConfigEntry) -> bo
         entry.async_on_unload(listener.async_stop)
         # Only start once Home Assistant is up, so restored sensor states at
         # startup are never mistaken for a new weigh-in.
-        async_at_started(hass, lambda _hass: listener.async_start())
+        @callback
+        def _async_start_scale_listener(_hass: HomeAssistant) -> None:
+            listener.async_start()
+
+        async_at_started(hass, _async_start_scale_listener)
 
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
 
