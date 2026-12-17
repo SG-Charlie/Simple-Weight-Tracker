@@ -74,7 +74,7 @@ async def test_restore_from_statistics_queries_the_recorder(hass, monkeypatch) -
 
     assert restored == {"2026-02-01": 79.5, "2026-02-02": 79.1}
     assert calls[0]["statistic_ids"] == {STATISTIC_ID}
-    assert calls[0]["period"] == "day"
+    assert calls[0]["period"] == "hour"
 
 
 async def test_restore_from_statistics_without_a_recorder(hass) -> None:
