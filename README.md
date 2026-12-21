@@ -5,13 +5,25 @@ A Home Assistant custom integration for recording weigh-ins, charting weight his
 <!-- ha-marketplace:exclude-start -->
 ## Installation
 
+### Home Assistant Marketplace (recommended)
+
 [![Open in Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=SG-Charlie&repository=Simple-Weight-Tracker&category=integration)
 
-Home Assistant 2026.11 and newer include the Marketplace under **Settings > Marketplace**; HACS is not required. The Marketplace and HACS share a community catalog, and this repository is not listed there yet. Use the badge above to open it in your instance and add it as a custom repository when prompted.
+In Home Assistant 2026.11 and newer, open **Settings > Marketplace**, find **Simple Weight Tracker**, and install it. You can also use the button above to open it directly in your Home Assistant. HACS is not required for this method.
 
-For older Home Assistant versions, install HACS first, then add this GitHub repository as a custom repository with category **Integration**. You can also install manually by copying `custom_components/weight_tracker` into your Home Assistant `config/custom_components/` directory and restarting Home Assistant.
+### HACS (alternative)
 
-After installing, add **Simple Weight Tracker** from **Settings > Devices & services > Add integration**, once for each person.
+For older Home Assistant versions, or if you prefer HACS:
+
+1. Install [HACS](https://hacs.xyz/) if you don't already have it.
+2. In HACS, add `https://github.com/SG-Charlie/Simple-Weight-Tracker` as a custom repository (category: **Integration**).
+3. Install **Simple Weight Tracker** and restart Home Assistant.
+
+### Manual (alternative)
+
+Copy the `custom_components/weight_tracker` folder into your Home Assistant `config/custom_components/` directory, then restart Home Assistant.
+
+After installing by any method, add **Simple Weight Tracker** from **Settings > Devices & services > Add integration** (once for each person).
 <!-- ha-marketplace:exclude-end -->
 
 ## Use

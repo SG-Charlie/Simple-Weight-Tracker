@@ -67,7 +67,15 @@
     return `${kg.toFixed(1)} kg`;
   }
   function fmtDelta(dkg, unit) {
-    // Deltas always use the small unit: kg, or lb for both imperial modes.
+    // Deltas use the small unit (kg, or lb for imperial). In stone+lb mode,
+    // show lb until the change reaches 1 stone.
+    const absLb10 = Math.round(Math.abs(dkg * LB_PER_KG) * 10);
+    if (unit === UNIT_ST && absLb10 >= 140) {
+      const sign = dkg < 0 ? "\u25BC" : "\u25B2";
+      const st = Math.floor(absLb10 / 140);
+      const lb = ((absLb10 % 140) / 10).toFixed(1);
+      return `${sign} ${st} st ${lb} lb`;
+    }
     const v = unit === UNIT_KG ? dkg : dkg * LB_PER_KG;
     const r = Math.round(Math.abs(v) * 10) / 10;
     const u = unit === UNIT_KG ? "kg" : "lb";
